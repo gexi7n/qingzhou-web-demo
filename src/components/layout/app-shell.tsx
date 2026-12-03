@@ -1,0 +1,202 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ChevronRight, PanelsTopLeft, Search, SunMoon } from "lucide-react";
+import { useTheme } from "next-themes";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { useWorkspace } from "@/providers/workspace";
+
+import { navigation } from "./navigation";
+import { AppSidebar } from "./app-sidebar";
+
+function WorkspaceSearch({ close }: { close: () => void }) {
+  const [query, setQuery] = useState("");
+  const { data } = useWorkspace();
+  const results = data.meetings.filter((m) =>
+    (m.title + " " + m.summary)
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Search workspace</DialogTitle>
+          <DialogDescription>
+            Find a meeting by title or summary.
+          </DialogDescription>
+        </DialogHeader>
+        <Input
+          autoFocus
+          aria-label="Search workspace meetings"
+          placeholder="Search meetings…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div className="max-h-72 overflow-y-auto">
+          {results.map((m) => (
+            <Link
+              key={m.id}
+              href={"/meetings/" + m.id}
+              onClick={close}
+              className="flex items-center gap-2 rounded-md p-2 text-sm hover:bg-accent"
+            >
+              <Search className="size-4 shrink-0 text-muted-foreground" />
+              {m.title}
+            </Link>
+          ))}
+          {!results.length && (
+            <p className="p-3 text-sm text-muted-foreground">
+              No matching meetings.
+            </p>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [, section, id, childId] = pathname.split("/");
+  const { data } = useWorkspace();
+  const { theme, setTheme } = useTheme();
+  const [search, setSearch] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [pathname]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearch((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  const current =
+    navigation.find((n) => n.path === "/" + section)?.name ??
+    { chat: "AI Chats", collections: "Collections", settings: "Settings" }[
+      section
+    ] ??
+    "Workspace";
+  const names: Record<string, string> = {
+    favorites: "Favorites",
+    people: "People",
+    entities: "Entities",
+    "weekly-reports": "Weekly Reports",
+    "meeting-health": "Meeting Health",
+  };
+  const details: Record<string, string | undefined> = {
+    meetings: data.meetings.find((m) => m.id === id)?.title,
+    collections: data.collections.find((c) => c.id === id)?.name ?? names[id],
+    chat: data.conversations.find((c) => c.id === id)?.title,
+    insights: names[id],
+  };
+  const detail = details[section];
+  const nested =
+    id === "people"
+      ? data.people.find((p) => p.id === childId)?.name
+      : id === "entities"
+        ? data.entities.find((e) => e.id === childId)?.name
+        : data.reports.find((r) => r.id === childId)?.title;
+  return (
+    <SidebarProvider className="h-dvh min-h-0 overflow-hidden">
+      <AppSidebar search={() => setSearch(true)} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-5">
+          <SidebarTrigger aria-label="Toggle sidebar" />
+          <Separator
+            orientation="vertical"
+            className="data-[orientation=vertical]:h-4"
+          />
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 items-center gap-2 text-sm"
+          >
+            <PanelsTopLeft className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
+            <span className="hidden text-muted-foreground sm:block">
+              Workspace
+            </span>
+            <ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground sm:block" />
+            {detail ? (
+              <Link href={"/" + section} className="shrink-0 hover:underline">
+                {current}
+              </Link>
+            ) : (
+              <span>{current}</span>
+            )}
+            {id && detail && (
+              <>
+                <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">{detail}</span>
+                {nested && (
+                  <>
+                    <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{nested}</span>
+                  </>
+                )}
+              </>
+            )}
+          </nav>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                className="ml-auto text-muted-foreground"
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Appearance"
+              >
+                <SunMoon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+                {["light", "dark", "system"].map((t) => (
+                  <DropdownMenuRadioItem
+                    key={t}
+                    value={t}
+                    className="capitalize"
+                  >
+                    {t}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </header>
+        <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
+          <div
+            className={cn(
+              "mx-auto box-content max-w-[960px] px-4 pb-24 sm:px-6 lg:px-8",
+              pathname === "/meetings" ? "pt-6" : "pt-8",
+            )}
+          >
+            {children}
+          </div>
+        </main>
+      </div>
+      {search && <WorkspaceSearch close={() => setSearch(false)} />}
+    </SidebarProvider>
+  );
+}

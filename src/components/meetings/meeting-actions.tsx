@@ -1,0 +1,202 @@
+"use client";
+import { useState } from "react";
+import {
+  Copy,
+  Ellipsis,
+  LibraryBig,
+  Heart,
+  Pencil,
+  Share2,
+  Trash2,
+} from "lucide-react";
+import type { Meeting } from "@/types";
+import { useWorkspace } from "@/providers/workspace";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EditDialog, ConfirmDialog } from "@/components/shared/edit-dialog";
+
+export function MeetingActions({ meeting }: { meeting: Meeting }) {
+  const { data, update, notify } = useWorkspace();
+  const [dialog, setDialog] = useState<
+    "rename" | "delete" | "share" | "collections" | null
+  >(null);
+  const close = () => setDialog(null);
+  function change(patch: Partial<Meeting>) {
+    update((d) => ({
+      ...d,
+      meetings: d.meetings.map((m) =>
+        m.id === meeting.id ? { ...m, ...patch } : m,
+      ),
+    }));
+  }
+  const url =
+    dialog === "share"
+      ? window.location.origin + "/meetings/" + meeting.id + "?demo=1"
+      : "";
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="relative z-10 text-muted-foreground"
+            aria-label={"Actions for " + meeting.title}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem onSelect={() => setDialog("rename")}>
+            <Pencil />
+            Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog("collections")}>
+            <LibraryBig />
+            Add to collections
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => change({ isFavorite: !meeting.isFavorite })}
+          >
+            <Heart />
+            {meeting.isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog("share")}>
+            <Share2 />
+            Share
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => setDialog("delete")}
+          >
+            <Trash2 />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialog === "collections" && (
+        <Dialog open onOpenChange={(open) => !open && close()}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Add to collections</DialogTitle>
+              <DialogDescription>
+                Select all collections for this meeting. Changes save
+                immediately.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-72 space-y-3 overflow-y-auto">
+              {data.collections.map((c) => (
+                <label key={c.id} className="flex items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={data.memberships.some(
+                      (x) =>
+                        x.collectionId === c.id && x.meetingId === meeting.id,
+                    )}
+                    onChange={(e) =>
+                      update((d) => ({
+                        ...d,
+                        memberships: e.target.checked
+                          ? [
+                              ...d.memberships,
+                              {
+                                collectionId: c.id,
+                                meetingId: meeting.id,
+                                addedAt: new Date().toISOString(),
+                              },
+                            ]
+                          : d.memberships.filter(
+                              (x) =>
+                                !(
+                                  x.meetingId === meeting.id &&
+                                  x.collectionId === c.id
+                                ),
+                            ),
+                      }))
+                    }
+                  />
+                  {c.name}
+                </label>
+              ))}
+            </div>
+            <Button onClick={close}>Done</Button>
+          </DialogContent>
+        </Dialog>
+      )}
+      {dialog === "rename" && (
+        <EditDialog
+          title="Rename meeting"
+          label="Meeting title"
+          description="Update the title in your workspace."
+          initial={meeting.title}
+          action="Save changes"
+          close={close}
+          onSave={(title) => change({ title })}
+        />
+      )}
+      {dialog === "delete" && (
+        <ConfirmDialog
+          title="Delete meeting?"
+          description={
+            "“" + meeting.title + "” will be removed from this workspace."
+          }
+          action="Delete meeting"
+          close={close}
+          onConfirm={() =>
+            update((d) => ({
+              ...d,
+              meetings: d.meetings.filter((m) => m.id !== meeting.id),
+            }))
+          }
+        />
+      )}
+      {dialog === "share" && (
+        <Dialog open onOpenChange={(open) => !open && close()}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Share meeting</DialogTitle>
+              <DialogDescription>
+                This demo link opens the meeting in this browser’s local
+                workspace.
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              readOnly
+              aria-label="Demo link"
+              value={url}
+              onFocus={(e) => e.target.select()}
+            />
+            <Button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(url);
+                  notify("Demo link copied.");
+                } catch {
+                  notify("Select the demo link and copy it manually.");
+                }
+              }}
+            >
+              <Copy />
+              Copy link
+            </Button>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
