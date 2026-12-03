@@ -5,6 +5,10 @@ import type {
   Subscription,
 } from "@/types";
 import { people, chats, createWorkspace } from "../data/demo";
+import {
+  defaultMeetingDetail,
+  designReviewClarifications,
+} from "../data/meeting-detail";
 
 export function uniqueMemberships(items: CollectionMembership[]) {
   return [
@@ -57,9 +61,31 @@ export function migrateWorkspace(
   return {
     ...saved,
     version: 2,
+    demoDataVersion: 1,
     meetings: raw.meetings.map((m) => {
       const { folderId: legacyFolder, ...meeting } = m;
       void legacyFolder;
+      if (
+        !existing.demoDataVersion &&
+        meeting.id === "meeting-1" &&
+        (meeting.status === "Completed" ||
+          meeting.status === "Needs Clarification")
+      ) {
+        const detail = meeting.detail ?? defaultMeetingDetail(meeting);
+        const clarifications = [
+          ...detail.clarifications,
+          ...designReviewClarifications(detail.transcript).filter(
+            (item) =>
+              !detail.clarifications.some((saved) => saved.id === item.id),
+          ),
+        ];
+        meeting.detail = { ...detail, clarifications };
+        meeting.status = clarifications.some(
+          (item) => item.status === "pending",
+        )
+          ? "Needs Clarification"
+          : "Completed";
+      }
       return {
         ...meeting,
         isFavorite: !!m.isFavorite,

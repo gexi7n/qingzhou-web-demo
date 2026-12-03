@@ -77,6 +77,7 @@ function WorkspaceSearch({ close }: { close: () => void }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [, section, id, childId] = pathname.split("/");
+  const meetingWorkspace = section === "meetings" && !!id;
   const { data } = useWorkspace();
   const { theme, setTheme } = useTheme();
   const [search, setSearch] = useState(false);
@@ -185,15 +186,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </DropdownMenuContent>
           </DropdownMenu>
         </header>
-        <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
-          <div
-            className={cn(
-              "mx-auto box-content max-w-[960px] px-4 pb-24 sm:px-6 lg:px-8",
-              pathname === "/meetings" ? "pt-6" : "pt-8",
-            )}
-          >
-            {children}
-          </div>
+        <main
+          ref={main}
+          className={cn(
+            "min-h-0 flex-1",
+            meetingWorkspace ? "overflow-hidden" : "overflow-y-auto",
+          )}
+        >
+          {meetingWorkspace ? (
+            children
+          ) : (
+            <div
+              className={cn(
+                "mx-auto box-content max-w-[960px] px-4 pb-24 sm:px-6 lg:px-8",
+                pathname === "/meetings" ? "pt-6" : "pt-8",
+              )}
+            >
+              {children}
+            </div>
+          )}
         </main>
       </div>
       {search && <WorkspaceSearch close={() => setSearch(false)} />}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
-import { ThemeProvider } from "next-themes";
+import { RecorderCompatibility } from "@/components/layout/recorder-compatibility";
+import { ThemeProvider } from "@/providers/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,14 +17,8 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning className={GeistSans.variable}>
       {/* Browser extensions can add attributes to body before React hydrates. */}
       <body suppressHydrationWarning>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-        >
-          {children}
-        </ThemeProvider>
+        <ThemeProvider>{children}</ThemeProvider>
+        <RecorderCompatibility />
       </body>
     </html>
   );

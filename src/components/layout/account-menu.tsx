@@ -79,7 +79,7 @@ export function AccountMenu() {
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            <SunMoon className="mr-2 size-4" />
+            <SunMoon />
             Appearance
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>

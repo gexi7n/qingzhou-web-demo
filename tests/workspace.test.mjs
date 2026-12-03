@@ -10,9 +10,12 @@ const loadCompiled = createRequire(import.meta.url);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "qingzhou-model-"));
 for (const name of [
   "lib/workspace-model",
+  "lib/meeting-detail",
   "lib/activity",
   "lib/dates",
   "data/demo",
+  "data/design-review",
+  "data/meeting-detail",
 ]) {
   const out = path.join(root, name + ".js");
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -39,6 +42,12 @@ const { aggregateActivity, activityWeeks, intensity } = loadCompiled(
   path.join(root, "lib/activity"),
 );
 const { createWorkspace } = loadCompiled(path.join(root, "data/demo"));
+const { defaultMeetingDetail } = loadCompiled(
+  path.join(root, "data/meeting-detail"),
+);
+const { saveTranscript, summaryPreview, segmentAt } = loadCompiled(
+  path.join(root, "lib/meeting-detail"),
+);
 const now = new Date(2026, 11, 3, 12);
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 test("usage clamps unused, partial, low, exhausted, overflow and zero quota", () => {
@@ -129,4 +138,108 @@ test("fresh demo spans thirteen weeks and old chats retain stable IDs with empty
   assert(data.meetings.some((m) => m.isFavorite));
   assert.equal(data.conversations[0].id, "chat-1");
   assert.equal(data.conversations[0].messages.length, 0);
+});
+
+test("design review summary and consultant report link to the same tasks and transcript", () => {
+  const meeting = createWorkspace(now).meetings.find(
+    (item) => item.id === "meeting-1",
+  );
+  const detail = defaultMeetingDetail(meeting);
+  const transcript = new Map(detail.transcript.map((line) => [line.id, line]));
+  const actions = new Map(detail.actions.map((item) => [item.id, item]));
+  const speakers = new Map(
+    detail.speakers.map((speaker) => [speaker.id, speaker.personId]),
+  );
+
+  assert.equal(transcript.size, detail.transcript.length);
+  detail.transcript.forEach((line, index) => {
+    assert(speakers.has(line.speakerId));
+    assert(
+      line.startSeconds >= (detail.transcript[index - 1]?.endSeconds ?? 0),
+    );
+    assert(
+      line.endSeconds > line.startSeconds &&
+        line.endSeconds <= meeting.minutes * 60,
+    );
+  });
+  for (const action of actions.values()) {
+    const source = transcript.get(action.sourceSegmentIds[0]);
+    assert(source);
+    assert.equal(speakers.get(source.speakerId), action.assigneeId);
+    assert(
+      detail.summaryDocument.includes(
+        `[${action.title}](#action-${action.id})`,
+      ),
+    );
+  }
+  for (const document of [detail.summaryDocument, detail.report.content]) {
+    const links = [...document.matchAll(/\]\(#(action|transcript)-([^)]+)\)/g)];
+    assert(links.some(([, type]) => type === "transcript"));
+    assert(links.some(([, type]) => type === "action"));
+    for (const [, type, id] of links) {
+      assert(
+        (type === "action" ? actions : transcript).has(id),
+        `${type}-${id}`,
+      );
+    }
+  }
+});
+
+test("design review seed migration preserves existing edits and completed clarification answers", () => {
+  const legacy = createDemo(now);
+  delete legacy.demoDataVersion;
+  const meeting = legacy.meetings.find((item) => item.id === "meeting-1");
+  meeting.status = "Completed";
+  meeting.detail = defaultMeetingDetail(meeting);
+  meeting.detail.summaryDocument = "User edits";
+  const upgraded = migrateWorkspace(legacy, now);
+  const updated = upgraded.meetings.find((item) => item.id === meeting.id);
+  assert.equal(updated.status, "Needs Clarification");
+  assert.equal(updated.detail.summaryDocument, "User edits");
+  assert.deepEqual(updated.detail.transcript, meeting.detail.transcript);
+  assert.deepEqual(updated.detail.actions, meeting.detail.actions);
+  assert.deepEqual(
+    updated.detail.clarifications.map(({ type, status }) => [type, status]),
+    [
+      ["speaker", "pending"],
+      ["term", "pending"],
+    ],
+  );
+  for (const item of updated.detail.clarifications)
+    assert(
+      updated.detail.transcript.some(
+        (line) => line.id === item.sourceSegmentIds[0],
+      ),
+    );
+  updated.detail.clarifications[0].status = "confirmed";
+  updated.detail.clarifications[0].answer = "Alex Morgan";
+  assert.deepEqual(migrateWorkspace(upgraded, now), upgraded);
+});
+
+test("transcript-only saves preserve the summary and regeneration tracks the new transcript revision", () => {
+  const detail = {
+    summaryDocument: "## Existing summary\nThe previous decision.",
+    summaryRevision: 2,
+    transcriptRevision: 3,
+    summarySourceTranscriptRevision: 2,
+    transcript: [],
+  };
+  const segment = {
+    id: "source-1",
+    speakerId: "speaker-1",
+    startSeconds: 15,
+    endSeconds: 30,
+    text: "Review the updated pilot dates.",
+  };
+  const savedOnly = saveTranscript(detail, [segment], false);
+  assert.equal(savedOnly.transcriptRevision, 4);
+  assert.equal(savedOnly.summarySourceTranscriptRevision, 2);
+  assert.equal(savedOnly.summaryDocument, detail.summaryDocument);
+  const regenerated = saveTranscript(savedOnly, [segment], true);
+  assert.equal(regenerated.summaryRevision, 3);
+  assert.equal(regenerated.summarySourceTranscriptRevision, 5);
+  assert.equal(summaryPreview(regenerated.summaryDocument), segment.text);
+  assert.equal(detail.transcript.length, 0);
+  assert.equal(segmentAt(regenerated.transcript, 15), segment.id);
+  assert.equal(segmentAt(regenerated.transcript, 30), undefined);
 });

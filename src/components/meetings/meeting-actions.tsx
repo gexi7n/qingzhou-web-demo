@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   Copy,
   Ellipsis,
+  Download,
   LibraryBig,
   Heart,
   Pencil,
@@ -29,7 +30,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { EditDialog, ConfirmDialog } from "@/components/shared/edit-dialog";
 
-export function MeetingActions({ meeting }: { meeting: Meeting }) {
+export function MeetingActions({
+  meeting,
+  detail,
+}: {
+  meeting: Meeting;
+  detail?: {
+    onExport?: () => void;
+    onDelete: () => void;
+  };
+}) {
   const { data, update, notify } = useWorkspace();
   const [dialog, setDialog] = useState<
     "rename" | "delete" | "share" | "collections" | null
@@ -53,14 +63,14 @@ export function MeetingActions({ meeting }: { meeting: Meeting }) {
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon-xs"
+            size={detail ? "icon-sm" : "icon-xs"}
             className="relative z-10 text-muted-foreground"
             aria-label={"Actions for " + meeting.title}
           >
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuContent align="end" className="min-w-44">
           <DropdownMenuItem onSelect={() => setDialog("rename")}>
             <Pencil />
             Rename
@@ -69,23 +79,35 @@ export function MeetingActions({ meeting }: { meeting: Meeting }) {
             <LibraryBig />
             Add to collections
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => change({ isFavorite: !meeting.isFavorite })}
-          >
-            <Heart />
-            {meeting.isFavorite ? "Remove from Favorites" : "Add to Favorites"}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog("share")}>
-            <Share2 />
-            Share
-          </DropdownMenuItem>
+          {!detail && (
+            <>
+              <DropdownMenuItem
+                onSelect={() => change({ isFavorite: !meeting.isFavorite })}
+              >
+                <Heart />
+                {meeting.isFavorite
+                  ? "Remove from Favorites"
+                  : "Add to Favorites"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog("share")}>
+                <Share2 />
+                Share
+              </DropdownMenuItem>
+            </>
+          )}
+          {detail?.onExport && (
+            <DropdownMenuItem onSelect={detail.onExport}>
+              <Download />
+              Export meeting
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
             onSelect={() => setDialog("delete")}
           >
             <Trash2 />
-            Delete
+            {detail ? "Delete meeting" : "Delete"}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -157,12 +179,13 @@ export function MeetingActions({ meeting }: { meeting: Meeting }) {
           }
           action="Delete meeting"
           close={close}
-          onConfirm={() =>
+          onConfirm={() => {
             update((d) => ({
               ...d,
               meetings: d.meetings.filter((m) => m.id !== meeting.id),
-            }))
-          }
+            }));
+            detail?.onDelete();
+          }}
         />
       )}
       {dialog === "share" && (

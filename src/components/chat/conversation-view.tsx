@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUp, Maximize2 } from "lucide-react";
 import { useWorkspace } from "@/providers/workspace";
 import { Button } from "@/components/ui/button";
+import { meetingReply, type MeetingIntent } from "@/lib/meeting-reply";
 import { Input } from "@/components/ui/input";
 import type { ConversationContext, ChatMessage } from "@/types";
 const defaultContext: ConversationContext = {
@@ -21,15 +22,36 @@ export function ConversationView({
   context = defaultContext,
   onCreated,
   showExpand = false,
+  meetingIntent,
+  onSummaryProposal,
+  onTranscriptSource,
 }: {
   id?: string;
   context?: ConversationContext;
   onCreated?: (id: string) => void;
   showExpand?: boolean;
+  meetingIntent?: MeetingIntent;
+  onSummaryProposal?: (document: string) => void;
+  onTranscriptSource?: (meetingId: string, segmentId: string) => boolean;
 }) {
   const { data, ready, update } = useWorkspace();
   const [active, setActive] = useState(id);
   const [input, setInput] = useState("");
+  const suggested =
+    meetingIntent === "customize"
+      ? [
+          "Rewrite as an executive brief",
+          "Make the summary more concise",
+          "Focus on key decisions",
+          "Extract follow-up actions",
+        ]
+      : meetingIntent
+        ? [
+            "What were the key decisions?",
+            "What are the follow-up actions?",
+            "Summarize this meeting",
+          ]
+        : prompts;
   const bottom = useRef<HTMLDivElement>(null);
   const conversation = data.conversations.find((c) => c.id === active);
   const messages = conversation?.messages ?? [];
@@ -54,9 +76,10 @@ export function ConversationView({
               )
             : true,
       );
-      if (/action|outstanding/i.test(text))
+      const scopedMeeting = meetingIntent ? meetings[0] : undefined;
+      if (!scopedMeeting && /action|outstanding/i.test(text))
         meetings = meetings.filter((m) => m.status === "Needs Clarification");
-      if (/week/i.test(text)) {
+      if (!scopedMeeting && /week/i.test(text)) {
         const monday = new Date();
         monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
         monday.setHours(0, 0, 0, 0);
@@ -76,14 +99,22 @@ export function ConversationView({
         referencedMeetingIds:
           role === "assistant" ? references.map((m) => m.id) : [],
       });
+      const result =
+        scopedMeeting && meetingIntent
+          ? meetingReply(scopedMeeting, text, meetingIntent)
+          : undefined;
       const added = [
         message("user", text.trim()),
-        message(
-          "assistant",
-          references.length
-            ? references.map((m) => m.title + "\n" + m.summary).join("\n\n")
-            : "No matching meetings in this context.",
-        ),
+        {
+          ...message(
+            "assistant",
+            result?.content ??
+              (references.length
+                ? references.map((m) => m.title + "\n" + m.summary).join("\n\n")
+                : "No matching meetings in this context."),
+          ),
+          ...result,
+        },
       ];
       const next = {
         id: conversationId,
@@ -122,19 +153,25 @@ export function ConversationView({
         </Button>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto p-1">
-        {!messages.length && (
+        {(!messages.length || meetingIntent === "customize") && (
           <div className="space-y-4 py-4">
             <h2 className="text-xl font-semibold">
-              {conversation
-                ? "No saved messages"
-                : "What would you like to know?"}
+              {meetingIntent === "customize"
+                ? "Customize the summary"
+                : conversation && !messages.length
+                  ? "No saved messages"
+                  : "What would you like to know?"}
             </h2>
             <p className="text-sm text-muted-foreground">
-              {conversation
-                ? "This conversation was imported from the previous demo. Start a new exchange below."
-                : "Ask about your meetings, decisions and next steps."}
+              {meetingIntent === "customize"
+                ? "Generate a proposed draft and review it before applying."
+                : conversation
+                  ? "This conversation has no saved messages. Start an exchange below."
+                  : meetingIntent
+                    ? "Ask about this meeting, its decisions or its next steps."
+                    : "Ask about your meetings, decisions and next steps."}
             </p>
-            {prompts.map((q) => (
+            {suggested.map((q) => (
               <Button
                 key={q}
                 variant="outline"
@@ -160,12 +197,50 @@ export function ConversationView({
               <strong className="mb-1 block text-xs text-muted-foreground">
                 {m.role === "user" ? "You" : "Qingzhou"}
               </strong>
-              {m.content}
-              {m.referencedMeetingIds.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {m.referencedMeetingIds.map((ref) => datalink(ref))}
-                </div>
+              {m.summaryProposal ? (
+                <span className="mb-2 block text-xs font-medium text-muted-foreground">
+                  Proposed summary · Demo
+                </span>
+              ) : null}
+              <div className="whitespace-pre-wrap break-words">{m.content}</div>
+              {m.summaryProposal && onSummaryProposal && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => onSummaryProposal(m.summaryProposal!)}
+                >
+                  Apply proposed summary
+                </Button>
               )}
+              {m.referencedSegments?.length ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {m.referencedSegments.map((ref, index) => (
+                    <Link
+                      className="text-xs underline underline-offset-2"
+                      key={ref.segmentId}
+                      href={
+                        "/meetings/" +
+                        ref.meetingId +
+                        "?tab=transcript&source=" +
+                        ref.segmentId
+                      }
+                      onNavigate={(event) => {
+                        if (onTranscriptSource?.(ref.meetingId, ref.segmentId))
+                          event.preventDefault();
+                      }}
+                    >
+                      Transcript source {index + 1}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+              {m.referencedMeetingIds.length > 0 &&
+                !m.referencedSegments?.length && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {m.referencedMeetingIds.map((ref) => datalink(ref))}
+                  </div>
+                )}
             </div>
           ))}
         </div>
@@ -178,12 +253,34 @@ export function ConversationView({
           send(input);
         }}
       >
-        <Input
-          aria-label="Message assistant"
-          placeholder="Ask about your meetings…"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-        />
+        {meetingIntent ? (
+          <textarea
+            aria-label="Message assistant"
+            className="min-w-0 flex-1 resize-y rounded-md border border-input bg-background p-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring"
+            rows={2}
+            placeholder="Ask about this meeting…"
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                event.keyCode !== 229
+              ) {
+                event.preventDefault();
+                send(input);
+              }
+            }}
+          />
+        ) : (
+          <Input
+            aria-label="Message assistant"
+            placeholder="Ask about your meetings…"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
+        )}
         <Button
           size="icon"
           disabled={!ready || !input.trim()}

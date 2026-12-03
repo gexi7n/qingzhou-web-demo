@@ -1,3 +1,5 @@
+import type { MeetingDetailRecord } from "./meeting-detail";
+
 export const statuses = [
   "Completed",
   "Needs Clarification",
@@ -35,6 +37,7 @@ export interface Meeting {
   isFavorite?: boolean;
   entityIds?: string[];
   status: MeetingStatus;
+  detail?: MeetingDetailRecord;
 }
 export interface Workspace {
   meetings: Meeting[];
@@ -82,6 +85,8 @@ export interface ChatMessage {
   createdAt: string;
   contextSnapshot: ConversationContext;
   referencedMeetingIds: string[];
+  referencedSegments?: { meetingId: string; segmentId: string }[];
+  summaryProposal?: string;
 }
 export interface Conversation {
   id: string;
@@ -108,6 +113,7 @@ export interface WeeklyReport {
 }
 export interface WorkspaceV2 extends Pick<Workspace, "meetings"> {
   version: 2;
+  demoDataVersion?: 1;
   collections: Collection[];
   memberships: CollectionMembership[];
   people: Person[];

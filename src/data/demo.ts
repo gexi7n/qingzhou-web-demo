@@ -59,6 +59,7 @@ const seeds: Seed[] = [
     "product",
     "0123",
     "Reviewed the new workspace layout and agreed on a simpler navigation for the first release.",
+    "Needs Clarification",
   ],
   [
     "Product Roadmap Planning",
