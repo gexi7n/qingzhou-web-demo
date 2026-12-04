@@ -29,6 +29,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EditDialog, ConfirmDialog } from "@/components/shared/edit-dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 export function MeetingActions({
   meeting,
@@ -57,19 +62,29 @@ export function MeetingActions({
     dialog === "share"
       ? window.location.origin + "/meetings/" + meeting.id + "?demo=1"
       : "";
+  const trigger = (
+    <DropdownMenuTrigger asChild>
+      <Button
+        variant="ghost"
+        size={detail ? "icon-sm" : "icon-xs"}
+        className="relative z-10 text-muted-foreground"
+        aria-label={detail ? "More actions" : "Actions for " + meeting.title}
+      >
+        <Ellipsis />
+      </Button>
+    </DropdownMenuTrigger>
+  );
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size={detail ? "icon-sm" : "icon-xs"}
-            className="relative z-10 text-muted-foreground"
-            aria-label={"Actions for " + meeting.title}
-          >
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
+        {detail ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+            <TooltipContent>More actions</TooltipContent>
+          </Tooltip>
+        ) : (
+          trigger
+        )}
         <DropdownMenuContent align="end" className="min-w-44">
           <DropdownMenuItem onSelect={() => setDialog("rename")}>
             <Pencil />

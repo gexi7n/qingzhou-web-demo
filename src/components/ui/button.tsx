@@ -17,8 +17,10 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+        soft: "active:brightness-95 dark:active:brightness-110",
         link: "text-primary underline-offset-4 hover:underline",
       },
+      softTone: { lime: "", amber: "" },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
@@ -30,9 +32,27 @@ const buttonVariants = cva(
         "icon-lg": "size-10",
       },
     },
+    compoundVariants: [
+      {
+        variant: "soft",
+        class:
+          "h-8 gap-1.5 rounded-[6px] px-3 py-0 text-[13px] has-[>svg]:px-3",
+      },
+      {
+        variant: "soft",
+        softTone: "lime",
+        class: "bg-refine-bg text-refine-foreground hover:bg-refine-hover",
+      },
+      {
+        variant: "soft",
+        softTone: "amber",
+        class: "bg-clarify-bg text-clarify-foreground hover:bg-clarify-hover",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",
+      softTone: "lime",
     },
   },
 );
@@ -41,6 +61,7 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  softTone,
   asChild = false,
   ...props
 }: React.ComponentProps<"button"> &
@@ -54,7 +75,7 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, softTone, className }))}
       {...props}
     />
   );

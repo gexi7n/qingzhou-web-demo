@@ -9,6 +9,7 @@ import {
   Download,
   Ellipsis,
   FolderClosed,
+  ChevronDown,
   MessageCircle,
   MessageCircleQuestion,
   Pencil,
@@ -26,6 +27,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -350,56 +357,75 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
               <h1 className="min-w-0 flex-1 basis-52 text-[28px] leading-9 font-semibold tracking-tight break-words">
                 {meeting.title}
               </h1>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={
-                    meeting.isFavorite
-                      ? "Remove from Favorites"
-                      : "Add to Favorites"
-                  }
-                  aria-pressed={!!meeting.isFavorite}
-                  onClick={() =>
-                    update((workspace) => ({
-                      ...workspace,
-                      meetings: workspace.meetings.map((item) =>
-                        item.id === meeting.id
-                          ? { ...item, isFavorite: !item.isFavorite }
-                          : item,
-                      ),
-                    }))
-                  }
-                >
-                  <Star
-                    className={
-                      meeting.isFavorite
-                        ? "fill-primary text-(--assistant-accent)"
-                        : undefined
-                    }
-                  />
-                </Button>
+              <div className="flex flex-wrap items-center gap-1">
                 {isReady && (
                   <>
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setShare(true)}
-                    >
-                      <Share2 />
-                      Share
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
+                      className="text-[13px] shadow-none"
                       aria-expanded={open}
                       onClick={() => openAssistant("ask")}
                     >
                       <MessageCircle />
                       Ask AI
                     </Button>
+                    <Separator
+                      orientation="vertical"
+                      className="mx-1 data-[orientation=vertical]:h-5"
+                    />
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Share meeting"
+                          onClick={() => setShare(true)}
+                        >
+                          <Share2 />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Share meeting</TooltipContent>
+                    </Tooltip>
                   </>
                 )}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={
+                        meeting.isFavorite
+                          ? "Remove from favorites"
+                          : "Add to favorites"
+                      }
+                      aria-pressed={!!meeting.isFavorite}
+                      onClick={() =>
+                        update((workspace) => ({
+                          ...workspace,
+                          meetings: workspace.meetings.map((item) =>
+                            item.id === meeting.id
+                              ? { ...item, isFavorite: !item.isFavorite }
+                              : item,
+                          ),
+                        }))
+                      }
+                    >
+                      <Star
+                        className={
+                          meeting.isFavorite
+                            ? "fill-current text-favorite"
+                            : undefined
+                        }
+                      />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {meeting.isFavorite
+                      ? "Remove from favorites"
+                      : "Add to favorites"}
+                  </TooltipContent>
+                </Tooltip>
                 <MeetingActions
                   meeting={meeting}
                   detail={{
@@ -450,25 +476,51 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       orientation="vertical"
                       className="data-[orientation=vertical]:h-3"
                     />
-                    <Link
-                      href={
-                        "/collections/" + encodeURIComponent(firstCollection.id)
-                      }
-                      className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground"
-                    >
-                      <FolderClosed className="size-3.5 shrink-0" />
-                      <span className="truncate">{firstCollection.name}</span>
-                    </Link>
-                    {collections.length > 1 && (
-                      <span
-                        className="shrink-0"
-                        title={collections
-                          .slice(1)
-                          .map(({ name }) => name)
-                          .join(", ")}
-                      >
-                        +{collections.length - 1}
+                    {collections.length === 1 ? (
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <FolderClosed className="size-3.5 shrink-0" />
+                        <span className="truncate">{firstCollection.name}</span>
                       </span>
+                    ) : (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Collections: ${firstCollection.name} +${collections.length - 1}`}
+                            className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground"
+                          >
+                            <FolderClosed className="size-3.5 shrink-0" />
+                            <span className="truncate">
+                              {firstCollection.name}
+                            </span>
+                            <span className="shrink-0">
+                              +{collections.length - 1}
+                            </span>
+                            <ChevronDown className="size-3 shrink-0" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          aria-label="Collections"
+                          align="start"
+                          sideOffset={8}
+                          className="w-56 space-y-2 p-3"
+                        >
+                          <PopoverTitle>Collections</PopoverTitle>
+                          <ul className="max-h-56 space-y-2 overflow-y-auto">
+                            {collections.map(({ id, name }) => (
+                              <li
+                                key={id}
+                                className="flex items-start gap-2 text-sm"
+                              >
+                                <FolderClosed className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                <span className="min-w-0 break-words">
+                                  {name}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </PopoverContent>
+                      </Popover>
                     )}
                   </span>
                 )}
@@ -568,41 +620,54 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                         aria-label="Summary toolbar"
                         className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-transparent"
                       >
-                        {pending.length > 0 ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                aria-label={`Clarify, ${pending.length} pending ${pending.length === 1 ? "item" : "items"}`}
-                                className="border border-warning/30 bg-warning-bg text-[13px] text-warning hover:border-warning/50 hover:bg-warning-bg hover:text-warning dark:hover:bg-warning-bg"
-                                onClick={() => openAssistant("clarify")}
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          {draft === null && (
+                            <Button
+                              variant="soft"
+                              onClick={() => openAssistant("customize")}
+                            >
+                              <Sparkles />
+                              Refine summary
+                            </Button>
+                          )}
+                          {pending.length > 0 ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="soft"
+                                  softTone="amber"
+                                  aria-label={`Clarify, ${pending.length} pending ${pending.length === 1 ? "item" : "items"}`}
+                                  onClick={() => openAssistant("clarify")}
+                                >
+                                  <MessageCircleQuestion className="size-4" />
+                                  Clarify
+                                  <span className="rounded-sm bg-clarify-hover px-1.5 tabular-nums">
+                                    {pending.length}
+                                  </span>
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent
+                                className="max-w-64"
+                                sideOffset={5}
                               >
-                                <MessageCircleQuestion className="size-4" />
-                                Clarify
-                                <span className="rounded-sm bg-warning/10 px-1.5 tabular-nums">
-                                  {pending.length}
-                                </span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-64" sideOffset={5}>
-                              {pending.length}{" "}
-                              {pending.length === 1 ? "item" : "items"} may need
-                              clarification. Improve the accuracy of your
-                              meeting summary.
-                            </TooltipContent>
-                          </Tooltip>
-                        ) : (
-                          details.clarifications.length > 0 && (
-                            <span className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
-                              <CircleCheck
-                                aria-hidden="true"
-                                className="size-4 shrink-0"
-                              />
-                              Clarification completed
-                            </span>
-                          )
-                        )}
+                                {pending.length}{" "}
+                                {pending.length === 1 ? "item" : "items"} may
+                                need clarification. Improve the accuracy of your
+                                meeting summary.
+                              </TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            details.clarifications.length > 0 && (
+                              <span className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
+                                <CircleCheck
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0"
+                                />
+                                Clarification completed
+                              </span>
+                            )
+                          )}
+                        </div>
                         {draft === null && (
                           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
                             <Tooltip>
@@ -645,15 +710,22 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                               <TooltipContent>Copy</TooltipContent>
                             </Tooltip>
                             <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label="Summary actions"
-                                >
-                                  <Ellipsis />
-                                </Button>
-                              </DropdownMenuTrigger>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      aria-label="Summary actions"
+                                    >
+                                      <Ellipsis />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  More summary actions
+                                </TooltipContent>
+                              </Tooltip>
                               <DropdownMenuContent align="end">
                                 <DropdownMenuItem
                                   disabled={!details.transcript.length}
@@ -675,19 +747,6 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
-                            <Separator
-                              orientation="vertical"
-                              className="mx-1 data-[orientation=vertical]:h-5"
-                            />
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="bg-refine-bg text-[13px] text-refine-foreground hover:bg-refine-hover hover:text-refine-foreground dark:hover:bg-refine-hover"
-                              onClick={() => openAssistant("customize")}
-                            >
-                              <Sparkles className="size-4" />
-                              Refine summary
-                            </Button>
                           </div>
                         )}
                       </div>
