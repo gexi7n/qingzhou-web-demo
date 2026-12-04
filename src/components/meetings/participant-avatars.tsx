@@ -13,7 +13,7 @@ export function ParticipantAvatar({
   name: string;
   tone?: number;
   avatar?: string | null;
-  size?: "group" | "segment";
+  size?: "group" | "segment" | "task";
 }) {
   const initials = name
     .trim()
@@ -27,13 +27,15 @@ export function ParticipantAvatar({
       className={
         size === "segment"
           ? "size-7 shrink-0"
-          : "size-[18px] border-2 border-card"
+          : size === "task"
+            ? "size-5 shrink-0"
+            : "size-[18px] border-2 border-card"
       }
     >
       {avatar && <AvatarImage src={avatar} alt="" />}
       <AvatarFallback
         className={cn(
-          size === "segment"
+          size !== "group"
             ? "text-[10px] font-medium"
             : "text-[9px] font-semibold",
           tone !== undefined && "bg-(--wash) text-(--ink)",

@@ -62,7 +62,10 @@ function read(): { data: WorkspaceV2; persist: boolean; warning?: string } {
 interface Store {
   data: WorkspaceV2;
   ready: boolean;
-  update: (edit: (previous: WorkspaceV2) => WorkspaceV2) => void;
+  update: (
+    edit: (previous: WorkspaceV2) => WorkspaceV2,
+    options?: { requirePersistence?: boolean },
+  ) => void;
   reset: () => void;
   notify: (message: string) => void;
 }
@@ -104,7 +107,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [notify]);
   const update = useCallback(
-    (edit: (previous: WorkspaceV2) => WorkspaceV2, replaceStored = false) => {
+    (
+      edit: (previous: WorkspaceV2) => WorkspaceV2,
+      { replaceStored = false, requirePersistence = false } = {},
+    ) => {
       const edited = edit(current.current);
       const next = {
         ...edited,
@@ -118,8 +124,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (canPersist.current || replaceStored) {
           localStorage.setItem(key, JSON.stringify(next));
           canPersist.current = true;
+        } else if (requirePersistence) {
+          throw new Error("Workspace storage is unavailable");
         }
-      } catch {
+      } catch (error) {
+        if (requirePersistence) throw error;
         notify(
           "Browser storage is unavailable. Changes will last for this session.",
         );
@@ -135,7 +144,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         data,
         ready,
         update,
-        reset: () => update(() => createDemo(), true),
+        reset: () => update(() => createDemo(), { replaceStored: true }),
         notify,
       }}
     >

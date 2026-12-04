@@ -32,3 +32,11 @@ export const timeLabel = (start: string) =>
     hour: "numeric",
     minute: "2-digit",
   });
+
+export function actionDateLabel(date: Date, key: string, today: string) {
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(key.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }),
+  });
+}

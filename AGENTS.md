@@ -32,6 +32,10 @@ Avoid unrelated refactoring and unrequested feature development.
 
 Preserve previously approved UI layouts and existing business logic.
 
+## Keyboard shortcuts
+
+Handle shortcuts in local context first: open dialogs, menus and popovers, then focused editors and form fields, then page shortcuts, then global shortcuts. Global handlers must run in the bubble phase and use the shared shortcut guard. Check defaultPrevented, composition, the event target and current focus before adding a global mapping. Verify any new mapping against document editing and ordinary inputs.
+
 ## Verification
 
 Run relevant code checks and functional tests.

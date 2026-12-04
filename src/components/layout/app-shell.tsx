@@ -1,4 +1,5 @@
 "use client";
+import { canUseGlobalShortcut, isModShortcut } from "@/lib/keyboard-shortcuts";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -88,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (isModShortcut(e, "k") && canUseGlobalShortcut(e)) {
         e.preventDefault();
         setSearch((v) => !v);
       }

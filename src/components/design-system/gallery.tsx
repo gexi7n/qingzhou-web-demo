@@ -14,12 +14,14 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ColorTokens, SpacingAndRadius, Typography } from "./foundations";
 import {
+  ActionItemsExample,
   AudioPlayerExample,
   AvatarExamples,
   BadgeExamples,
   ButtonExamples,
   IconActionExamples,
   SourceCitationExample,
+  SummaryDocumentExample,
   TabExample,
   TranscriptEditingExample,
   TranscriptSegmentExamples,
@@ -55,6 +57,7 @@ const categories = [
       },
       { id: "avatars", title: "Avatars", Example: AvatarExamples },
       { id: "badges", title: "Badges", Example: BadgeExamples },
+      { id: "action-items", title: "Meeting action items", Example: ActionItemsExample },
       { id: "source-citations", title: "Source citations", Example: SourceCitationExample },
       { id: "tabs", title: "Tabs", Example: TabExample },
       {
@@ -72,6 +75,7 @@ const categories = [
   {
     title: "Product patterns",
     sections: [
+      { id: "summary-document-editor", title: "Summary document editor", Example: SummaryDocumentExample },
       {
         id: "transcript-editing",
         title: "Transcript editing",

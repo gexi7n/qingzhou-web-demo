@@ -18,16 +18,7 @@ import {
 } from "./compact-audio-player";
 import { BackToSummaryButton } from "./citation-return";
 import { TranscriptSegmentRow } from "./transcript-segment";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
-} from "@/components/ui/alert-dialog";
+import { DiscardChangesDialog } from "@/components/shared/discard-changes-dialog";
 import {
   Dialog,
   DialogClose,
@@ -43,8 +34,6 @@ import type { TranscriptSegment } from "@/types/meeting-detail";
 
 export const selectClass =
   "h-8 min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring";
-export const textAreaClass =
-  "w-full min-w-0 rounded-md border border-input bg-background p-3 text-sm leading-6 focus-visible:ring-2 focus-visible:ring-ring";
 
 function Highlight({ text, query }: { text: string; query: string }) {
   if (!query) return text;
@@ -77,49 +66,10 @@ export function countTranscriptEdits(
     : 0;
 }
 
-export function TranscriptDiscardDialog({
-  open,
-  cancel,
-  discard,
-}: {
-  open: boolean;
-  cancel: () => void;
-  discard: () => void;
-}) {
-  const returnFocus = useRef<HTMLElement | null>(null);
-  return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && cancel()}>
-      <AlertDialogContent
-        onOpenAutoFocus={() => {
-          const active = document.activeElement;
-          returnFocus.current = active instanceof HTMLElement ? active : null;
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (returnFocus.current?.isConnected) {
-            returnFocus.current.focus({ preventScroll: true });
-          }
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Your changes to the transcript will not be saved.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel size="compact">Keep editing</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            size="compact"
-            onClick={discard}
-          >
-            Discard changes
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
+export function TranscriptDiscardDialog(
+  props: Omit<React.ComponentProps<typeof DiscardChangesDialog>, "description">,
+) {
+  return <DiscardChangesDialog {...props} description="Your changes to the transcript will not be saved." />;
 }
 
 export function Transcript({

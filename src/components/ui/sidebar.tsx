@@ -1,5 +1,6 @@
 "use client";
 
+import { canUseGlobalShortcut, isModShortcut } from "@/lib/keyboard-shortcuts";
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
@@ -97,8 +98,8 @@ function SidebarProvider({
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
-        event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey)
+        isModShortcut(event, SIDEBAR_KEYBOARD_SHORTCUT) &&
+        canUseGlobalShortcut(event)
       ) {
         event.preventDefault();
         toggleSidebar();

@@ -16,6 +16,7 @@ export interface ActionItem {
   id: string;
   meetingId: string;
   title: string;
+  description?: string;
   assigneeId: string | null;
   dueDate: string;
   completed: boolean;

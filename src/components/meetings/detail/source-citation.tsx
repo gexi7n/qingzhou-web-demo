@@ -15,7 +15,7 @@ export type CitationSource = {
   speaker: { name: string; tone?: number; avatar?: string | null };
 };
 
-const citationStyle =
+export const citationStyle =
   "inline-flex h-5 items-center gap-1 rounded-[4px] bg-muted px-1.5 align-middle text-xs font-medium leading-none whitespace-nowrap text-muted-foreground tabular-nums";
 
 export function SourceCitation({

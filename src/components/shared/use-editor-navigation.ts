@@ -16,7 +16,7 @@ type HistoryNavigateEvent = Event & {
   destination: { key: string; url: string; sameDocument: boolean };
 };
 
-export function useTranscriptNavigation(dirty: boolean, exit: () => void) {
+export function useEditorNavigation(dirty: boolean, exit: () => void) {
   const router = useRouter();
   const [pending, setPending] = useState<{ proceed: () => void } | null>(null);
   const allowingExit = useRef(false);

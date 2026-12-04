@@ -51,6 +51,12 @@ Clarify uses the Warning Soft hover token for the pending-count background. Meet
 
 The Summary toolbar places Refine summary and Clarify on the left with an 8px gap, and document actions on the right. Keep its transparent background, 16px above, 24px below, and the tabs underline. Header actions place neutral outline Ask AI before a vertical separator, then Share, Favorite and More. Collection membership metadata uses plain text for one collection and a read-only popover for multiple collections.
 
+### Summary document editing
+
+[DocumentEditor](../src/components/shared/document-editor/document-editor.tsx) replaces the Summary toolbar with Editing summary, Cancel and Save changes during inline editing. It shares typography with [DocumentContent](../src/components/shared/document-editor/document-content.tsx), including heading sizes, body line height, the 800px width and list indentation. The editing surface uses the same background and scroll container as reading.
+
+Tiptap manages text editing, list commands and undo/redo. The saved value remains Markdown. Transcript references and action links are protected inline nodes with their original Markdown and destination intact. A document with unsupported Markdown (such as tables or raw HTML) remains readable through the existing renderer. The editor validates the Markdown round trip before opening and again before saving. The gallery example edits an independent document.
+
 ### Transcript controls
 
 [CompactAudioPlayer](../src/components/meetings/detail/compact-audio-player.tsx) keeps rewind, play or pause, forward, elapsed time, the Radix progress slider, duration and speed on one row when space allows. Use the muted surface with an 8px radius, 12px horizontal padding, 8px gaps and a 60px height at full width. The Lime play button is 36px and circular. The 32px Ghost seek buttons use Tabler's Rewind Backward 15 and Rewind Forward 15 SVGs at 24px with a 1.5px stroke in Foreground. The 4px track uses Primary for elapsed progress and Border for the rest. The Ghost speed trigger is a fixed 72 × 32px with tabular numerals and a fixed chevron position. Elapsed time and duration use tabular numerals and reserve equal widths based on the formatted duration. The compact Demo information trigger explains simulated playback on hover and keyboard focus. Controls wrap with the available container width.
@@ -71,6 +77,14 @@ The discard AlertDialog protects unsaved changes. The save Dialog allows returni
 
 The 340px preview uses the Popover surface, the shared person avatar, and the latest saved transcript excerpt. It opens after 300ms on hover, closes after 150ms on pointer exit, and opens on keyboard focus. Summary citations position the shared player without starting playback. The temporary Neutral Soft Back to summary action stays visible in the local Transcript toolbar. Both it and the Summary tab return to the original citation or its paragraph, using the saved scroll position as a fallback. The paragraph receives a 1.5-second tint, with no fade when reduced motion is enabled. The return restores transcript filters.
 
+### Meeting action items
+
+Use a compact 180px progress group and an inline All, Open and Completed filter, with counts from the meeting's task records. The progress track is 4px tall. The All filter places open items first and keeps the completed group collapsed by default. Direct links to completed items expand the group.
+
+[ActionItemRow](../src/components/meetings/detail/action-item-row.tsx) uses an accessible circular 24px completion control, a 14px medium title and wrapping 12px metadata. Rows have 12px vertical padding, 8px spacing and no dividers. The assignee uses the shared 20px person avatar. Due dates use the local calendar day, Warning for Today and Destructive for overdue open items. A completed item strikes through its title and retains its metadata. Show View source in the metadata when the linked segment exists.
+
+[ActionItemEditor](../src/components/meetings/detail/action-item-editor.tsx) is shared by create and edit. Use one muted inline form at a time. The title and auto-resizing description share a single bordered Background surface. Below it, 32px content-width assignee and date controls sit opposite Cancel and Save, with 8px gaps and responsive wrapping. The row menu contains Edit and Delete, and deletion uses an AlertDialog. The assignee popover lists meeting participants before other workspace people. The due date popover uses a local date input and Today, Tomorrow and Next week shortcuts. Next week selects the next Monday. Draft changes use the shared discard confirmation. New tasks have no transcript source until an existing workflow supplies one.
+
 ## DS 01 audit
 
 | Area                                      | Finding addressed                                                                                                                                                                        |
@@ -79,3 +93,11 @@ The 340px preview uses the Popover surface, the shared person avatar, and the la
 | Action Items, Insights and Shared with me | Placeholder headings used larger typography and extra bottom margin. They now use the same header while retaining their existing content and navigation.                                 |
 | Meeting lists, Favorites and detail       | The list menu and Collections shortcut used hearts. Collections and chat row actions used different icon sizes and tooltip coverage. Shared icons and controls now render these actions. |
 | Participants and meeting status           | The avatar popover used separate initials and neutral colors. It now uses the same participant primitive. Meeting status has a dedicated shared badge, with the existing display rules.  |
+
+The Summary editing toolbar stays pinned in the document scroll container. Select text to open the formatting toolbar. It uses the Popover surface and neutral active states for block type, bold, italic, strikethrough, and ordinary links. The link popover preserves the selection. Protected transcript and action references stay outside ordinary link editing.
+
+## Keyboard shortcut context
+
+Resolve shortcuts in this order: active dialogs, menus and popovers; the focused editor or form field; page-level handlers; global handlers. Global handlers run in the bubble phase and use the shared context guard before acting. Leave consumed events, composition input, and focused editable controls to their local handler.
+
+In the Summary editor, Mod+B and Mod+I format text, Mod+Shift+S toggles strikethrough, Mod+K opens the ordinary link editor, and Mod+S saves a valid draft. Outside local contexts, Mod+B toggles the sidebar and Mod+K opens workspace search. Mod uses Command on macOS and Control on Windows. Use Alt+F10 to focus the floating toolbar and Escape to dismiss it.

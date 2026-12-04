@@ -8,7 +8,7 @@ import {
   Share2,
   type LucideIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,6 +18,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconActionButton } from "@/components/shared/icon-action-button";
 import { ParticipantAvatarGroup } from "@/components/meetings/participant-avatars";
+import { DocumentContent } from "@/components/shared/document-editor/document-content";
+import { DocumentEditor } from "@/components/shared/document-editor/document-editor";
+import { prepareDocument, type DocumentReference } from "@/components/shared/document-editor/markdown";
+import { DiscardChangesDialog } from "@/components/shared/discard-changes-dialog";
+import { useEditorNavigation } from "@/components/shared/use-editor-navigation";
+import { actionItemDraftIsDirty, type ActionItemDraft } from "@/components/meetings/detail/action-item-editor";
+import { ActionItems, useLocalActionDate } from "@/components/meetings/detail/action-items";
+import { dateKey } from "@/lib/dates";
 import { StatusBadge } from "@/components/meetings/status-badge";
 import { RadixTabs } from "@/components/meetings/detail/tabs";
 import {
@@ -30,7 +38,7 @@ import {
   type TranscriptDraft,
   type TranscriptFilters,
 } from "@/components/meetings/detail/transcript";
-import type { TranscriptSegment } from "@/types/meeting-detail";
+import type { ActionItem, TranscriptSegment } from "@/types/meeting-detail";
 import {
   BackToSummaryButton,
   captureCitationPosition,
@@ -40,6 +48,123 @@ import {
 import { SourceCitation } from "@/components/meetings/detail/source-citation";
 import { TranscriptSegmentRow } from "@/components/meetings/detail/transcript-segment";
 import { people } from "@/data/demo";
+
+export function ActionItemsExample() {
+  const today = useLocalActionDate();
+  return today ? <ActionItemsDemo today={today} /> : null;
+}
+
+function ActionItemsDemo({ today }: { today: string }) {
+  const [editor, setEditor] = useState<ActionItemDraft | null>(null);
+  const [showSource, setShowSource] = useState(false);
+  const closeEditor = useCallback(() => setEditor(null), []);
+  const navigation = useEditorNavigation(actionItemDraftIsDirty(editor), closeEditor);
+
+  const [items, setItems] = useState<ActionItem[]>(() => {
+    const yesterday = new Date(`${today}T12:00:00`);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const sample = [
+      { title: "Share the prototype before the walkthrough", assigneeId: people[0].id, dueDate: today, completed: false, sourceSegmentIds: ["gallery-source"] },
+      { title: "Review keyboard navigation", assigneeId: people[1].id, dueDate: dateKey(yesterday), completed: false, sourceSegmentIds: [] },
+      { title: "Collect feedback after the walkthrough", assigneeId: null, dueDate: "", completed: false, sourceSegmentIds: [] },
+      { title: "Confirm next year's review schedule", assigneeId: people[0].id, dueDate: today ? `${Number(today.slice(0, 4)) + 1}-01-15` : "", completed: false, sourceSegmentIds: [] },
+      { title: "Confirm the walkthrough agenda", assigneeId: people[1].id, dueDate: "2025-12-02", completed: true, sourceSegmentIds: [] },
+    ];
+    return sample.map((item, index) => ({ ...item, id: "gallery-task-" + index, meetingId: "gallery" }));
+  });
+
+  return (
+    <>
+      <ActionItems
+        items={items}
+        people={people}
+        sourceSegmentIds={new Set(["gallery-source"])}
+        meetingId="gallery"
+        participantIds={people.slice(0, 2).map((person) => person.id)}
+        editor={editor}
+        setEditor={setEditor}
+        guard={navigation.guard}
+        onCreate={(item) => setItems((previous) => [item, ...previous])}
+        onEdit={(id, changes) => setItems((previous) => previous.map((item) => item.id === id ? { ...item, ...changes } : item))}
+        onDelete={(id) => setItems((previous) => previous.filter((item) => item.id !== id))}
+        onChange={(item) => setItems((previous) => previous.map((current) => current.id === item.id ? item : current))}
+        onSource={() => setShowSource((previous) => !previous)}
+      />
+      <DiscardChangesDialog
+        description="Your changes to this action item will not be saved."
+        open={navigation.confirming}
+        cancel={navigation.cancel}
+        discard={navigation.discard}
+      />
+      {showSource && <p className="mt-3 text-sm text-muted-foreground">Share the prototype with reviewers before the walkthrough.</p>}
+    </>
+  );
+}
+
+const documentSample = `# Design review
+
+## Decisions
+
+Keep the **prototype** ready for *keyboard review*. ~~Export to slides~~ was deferred.
+
+- Verify navigation. [Review excerpt](#transcript-gallery-review)
+- Check the [accessibility guide](https://www.w3.org/WAI/).
+
+### Follow-up
+
+1. Collect feedback.
+2. Confirm the next walkthrough.`;
+
+function exampleReference(reference: DocumentReference) {
+  return <>{reference.label} <span className="rounded-sm bg-muted px-1.5 text-xs tabular-nums">0:15</span></>;
+}
+
+export function SummaryDocumentExample() {
+  const [markdown, setMarkdown] = useState(documentSample);
+  const [editing, setEditing] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const document = useMemo(() => prepareDocument(markdown), [markdown]);
+  const close = useCallback(() => {
+    setEditing(false);
+    setDirty(false);
+  }, []);
+  const navigation = useEditorNavigation(dirty, close);
+
+  if (!document) return null;
+
+  return (
+    <>
+      {editing ? (
+        <DocumentEditor
+          initial={document}
+          renderReference={exampleReference}
+          onDirtyChange={setDirty}
+          onCancel={() => navigation.guard(() => {})}
+          onSave={(value) => {
+            setMarkdown(value);
+            close();
+            return null;
+          }}
+        />
+      ) : (
+        <div className="space-y-6">
+          <div className="flex justify-end">
+            <IconActionButton label="Edit summary example" onClick={() => setEditing(true)}>
+              <Pencil />
+            </IconActionButton>
+          </div>
+          <DocumentContent document={document} renderReference={exampleReference} />
+        </div>
+      )}
+      <DiscardChangesDialog
+        description="Your changes to the summary will not be saved."
+        open={navigation.confirming}
+        cancel={navigation.cancel}
+        discard={navigation.discard}
+      />
+    </>
+  );
+}
 
 export function AudioPlayerExample() {
   const [position, seek] = useState(0);

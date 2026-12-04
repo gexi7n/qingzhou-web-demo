@@ -1,10 +1,11 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   CircleAlert,
   CircleCheck,
+  Clock,
   Copy,
   Download,
   Ellipsis,
@@ -54,6 +55,7 @@ import { defaultMeetingDetail } from "@/data/meeting-detail";
 import { timeLabel } from "@/lib/dates";
 import {
   regenerateTranscriptSummary,
+  formatPlayback,
   regeneratedSummary,
   saveTranscript,
   summaryPreview,
@@ -67,6 +69,9 @@ import type {
 } from "@/types/meeting-detail";
 import { MeetingActions } from "./meeting-actions";
 import { StatusBadge } from "./status-badge";
+import { actionItemDraftIsDirty, type ActionItemDraft } from "./detail/action-item-editor";
+import { DiscardChangesDialog } from "@/components/shared/discard-changes-dialog";
+import { useEditorNavigation } from "@/components/shared/use-editor-navigation";
 import { ActionItems } from "./detail/action-items";
 import { Clarification } from "./detail/clarification";
 import { MeetingDocument } from "./detail/document";
@@ -76,20 +81,20 @@ import {
   type CitationOrigin,
   type CitationReadingPosition,
 } from "./detail/citation-return";
-import { SourceCitation } from "./detail/source-citation";
+import { citationStyle, SourceCitation } from "./detail/source-citation";
+import { DocumentContent } from "@/components/shared/document-editor/document-content";
+import { DocumentEditor } from "@/components/shared/document-editor/document-editor";
+import { internalReference, prepareDocument, type DocumentReference } from "@/components/shared/document-editor/markdown";
 import { Insights } from "./detail/insights";
 import { MeetingParticipants } from "./detail/participants";
 import { RadixTabs } from "./detail/tabs";
 import { exportMarkdown, meetingContent, ShareMeeting } from "./detail/share";
 import {
   countTranscriptEdits,
-  textAreaClass,
   Transcript,
-  TranscriptDiscardDialog,
   type TranscriptDraft,
   type TranscriptFilters,
 } from "./detail/transcript";
-import { useTranscriptNavigation } from "./detail/transcript-navigation";
 
 const views: { id: MeetingTab; label: string }[] = [
   { id: "summary", label: "Summary" },
@@ -158,7 +163,15 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   }>({
     seconds: 0,
   });
-  const [draft, setDraft] = useState<string | null>(null);
+  const [summaryDraft, setSummaryDraft] = useState<{
+    markdown: string;
+    revision: number;
+    scrollTop: number;
+  } | null>(null);
+  const [summaryDirty, setSummaryDirty] = useState(false);
+  const summaryEditTrigger = useRef<HTMLButtonElement>(null);
+  const restoreSummaryFocus = useRef(false);
+  const [actionEditor, setActionEditor] = useState<ActionItemDraft | null>(null);
   const [transcriptDraft, setTranscriptDraft] = useState<TranscriptDraft | null>(null);
   const [transcriptFilters, setTranscriptFilters] = useState<TranscriptFilters>({
     query: "",
@@ -176,8 +189,11 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   const [proposed, setProposed] = useState<string | null>(null);
   const [regenerate, setRegenerate] = useState(false);
   const details = meeting.detail ?? defaultMeetingDetail(meeting);
-  const showSummaryToolbar =
-    draft === null || details.clarifications.length > 0;
+  const preparedSummary = useMemo(() => prepareDocument(details.summaryDocument), [details.summaryDocument]);
+  const editorDocument = useMemo(
+    () => summaryDraft && prepareDocument(summaryDraft.markdown),
+    [summaryDraft],
+  );
   const isReady =
     meeting.status === "Completed" || meeting.status === "Needs Clarification";
   const requestedTab = query.get("tab");
@@ -238,10 +254,18 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   const seekTranscript = useCallback((seconds: number) => {
     setPlayback({ source, seconds, positioned: true });
   }, [source]);
-  const exitTranscriptEditing = useCallback(() => setTranscriptDraft(null), []);
-  const transcriptNavigation = useTranscriptNavigation(
-    countTranscriptEdits(details.transcript, transcriptDraft) > 0,
-    exitTranscriptEditing,
+  const closeSummaryEditor = useCallback(() => {
+    setSummaryDraft(null);
+    setSummaryDirty(false);
+  }, []);
+  const exitEditing = useCallback(() => {
+    closeSummaryEditor();
+    setTranscriptDraft(null);
+    setActionEditor(null);
+  }, [closeSummaryEditor]);
+  const editorNavigation = useEditorNavigation(
+    summaryDirty || countTranscriptEdits(details.transcript, transcriptDraft) > 0 || actionItemDraftIsDirty(actionEditor),
+    exitEditing,
   );
 
   useEffect(() => {
@@ -270,6 +294,12 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     return () => cancelAnimationFrame(frame);
   }, [tab]);
 
+  useLayoutEffect(() => {
+    if (summaryDraft || !restoreSummaryFocus.current) return;
+    restoreSummaryFocus.current = false;
+    if (tab === "summary") summaryEditTrigger.current?.focus({ preventScroll: true });
+  }, [summaryDraft, tab]);
+
   function changeTab(
     next: string,
     options?: { source?: string; action?: string; fromCitation?: boolean },
@@ -291,7 +321,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
 
   function requestTab(next: string) {
     if (next === tab) return;
-    transcriptNavigation.guard(() => {
+    editorNavigation.guard(() => {
       if (next === "summary" && activeCitationVisit) {
         pendingCitationReturn.current = activeCitationVisit.readingPosition;
       }
@@ -300,7 +330,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   }
 
   function openSource(id: string) {
-    transcriptNavigation.guard(() => {
+    editorNavigation.guard(() => {
       if (!wide) setOpen(false);
       setPlayback({
         source: id,
@@ -324,7 +354,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     const container = meetingScroll.current;
     if (!segment || !container) return;
     const readingPosition = captureCitationPosition(container, origin);
-    transcriptNavigation.guard(() => {
+    editorNavigation.guard(() => {
       setCitationVisit({
         meetingId: meeting.id,
         segmentId: id,
@@ -342,11 +372,12 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   }
 
   function openAction(id: string) {
-    transcriptNavigation.guard(() => changeTab("actions", { action: id }));
+    editorNavigation.guard(() => changeTab("actions", { action: id }));
   }
 
   function changeDetails(
     transform: (previous: MeetingDetailRecord) => MeetingDetailRecord,
+    requirePersistence = false,
   ) {
     update((workspace) => ({
       ...workspace,
@@ -370,7 +401,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
               : summaryPreview(detail.summaryDocument),
         };
       }),
-    }));
+    }), { requirePersistence });
   }
 
   function saveTranscriptChanges(edits: TranscriptDraft, regenerateSummary: boolean) {
@@ -407,19 +438,107 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     return true;
   }
 
-  function saveSummary(document: string, generated = false) {
-    changeDetails((previous) => ({
-      ...previous,
-      summaryDocument: document,
-      summaryRevision: previous.summaryRevision + 1,
-      summarySourceTranscriptRevision: generated
-        ? previous.transcriptRevision
-        : previous.summarySourceTranscriptRevision,
-    }));
-    setDraft(null);
+  function saveSummary(document: string, generated = false, requirePersistence = false) {
+    let saved = false;
+    changeDetails((previous) => {
+      if (requirePersistence && summaryDraft &&
+          (previous.summaryRevision !== summaryDraft.revision ||
+            previous.summaryDocument !== summaryDraft.markdown)) {
+        throw new Error("summary changed");
+      }
+      saved = true;
+      return {
+        ...previous,
+        summaryDocument: document,
+        summaryRevision: previous.summaryRevision + 1,
+        summarySourceTranscriptRevision: generated
+          ? previous.transcriptRevision
+          : previous.summarySourceTranscriptRevision,
+      };
+    }, requirePersistence);
+    if (!saved && requirePersistence) throw new Error("meeting unavailable");
+    closeSummaryEditor();
     changeTab("summary");
     notify("Meeting summary updated.");
   }
+
+  function startSummaryEditing() {
+    if (!preparedSummary) {
+      notify("This summary contains formatting the editor cannot safely preserve.");
+      return;
+    }
+    restoreSummaryFocus.current = true;
+    setSummaryDraft({
+      markdown: details.summaryDocument,
+      revision: details.summaryRevision,
+      scrollTop: meetingScroll.current?.scrollTop ?? 0,
+    });
+  }
+
+  function saveEditedSummary(markdown: string) {
+    try {
+      saveSummary(markdown, false, true);
+      return null;
+    } catch (error) {
+      return error instanceof Error && error.message === "summary changed"
+        ? "The saved summary changed while you were editing. Your draft is still open."
+        : "Could not save the summary. Your draft is still open.";
+    }
+  }
+
+  function renderReadReference(
+    reference: DocumentReference,
+    origin: CitationOrigin,
+  ) {
+    const match = internalReference.exec(reference.href);
+    if (!match) return reference.label;
+    const [, kind, id] = match;
+    if (kind === "action") {
+      return (
+        <button type="button" className="rounded-sm text-left underline underline-offset-4" onClick={() => openAction(id)}>
+          {reference.label}
+        </button>
+      );
+    }
+    const line = details.transcript.find((item) => item.id === id);
+    return (
+      <>
+        {reference.label}{" "}
+        <span data-summary-citation={origin.citationId}>
+          <SourceCitation
+            label={reference.label}
+            source={line && {
+              ...line,
+              speaker: { ...speakerAppearance(line.speakerId), name: speakerName(line.speakerId) },
+            }}
+            active={playback.source === id}
+            onNavigate={() => openCitation(id, origin)}
+          />
+        </span>
+      </>
+    );
+  }
+
+  function renderEditorReference(reference: DocumentReference) {
+    const [, kind, id] = internalReference.exec(reference.href) ?? [];
+    if (kind !== "transcript") return <span className="underline underline-offset-4">{reference.label}</span>;
+    const line = details.transcript.find((item) => item.id === id);
+    return (
+      <>
+        {reference.label}{" "}
+        <span className={citationStyle}>
+          <Clock aria-hidden className="size-3" />
+          {line ? formatPlayback(line.startSeconds) : "Source unavailable"}
+        </span>
+      </>
+    );
+  }
+
+  const revisionNotice = details.summarySourceTranscriptRevision < details.transcriptRevision && (
+    <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
+      This summary predates the latest transcript revision.
+    </p>
+  );
 
   function openAssistant(mode: MeetingIntent) {
     setIntent(mode);
@@ -536,7 +655,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                   meeting={meeting}
                   detail={{
                     onDelete: () => router.replace(returnHref),
-                    beforeDelete: transcriptNavigation.guard,
+                    beforeDelete: editorNavigation.guard,
                     onExport: content.length
                       ? () =>
                           exportMarkdown(
@@ -662,7 +781,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
               views={views}
               keepMounted="insights"
               listClassName={
-                tab === "summary" && showSummaryToolbar ? "mb-4" : undefined
+                tab === "summary" ? "mb-4" : undefined
               }
               render={(active) => {
                 if (active === "insights")
@@ -684,6 +803,36 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                     <ActionItems
                       items={details.actions}
                       people={data.people}
+                      meetingId={meeting.id}
+                      participantIds={meeting.participants}
+                      editor={actionEditor}
+                      setEditor={setActionEditor}
+                      guard={editorNavigation.guard}
+                      onCreate={(item) => {
+                        changeDetails((previous) => ({
+                          ...previous,
+                          actions: [item, ...previous.actions],
+                        }));
+                        notify("Action item added.");
+                      }}
+                      onEdit={(id, changes) => {
+                        changeDetails((previous) => ({
+                          ...previous,
+                          actions: previous.actions.map((item) =>
+                            item.id === id ? { ...item, ...changes } : item,
+                          ),
+                        }));
+                        notify("Action item updated.");
+                      }}
+                      onDelete={(id) => {
+                        changeDetails((previous) => ({
+                          ...previous,
+                          actions: previous.actions.filter((item) => item.id !== id),
+                        }));
+                        notify("Action item deleted.");
+                      }}
+                      sourceSegmentIds={new Set(details.transcript.map((line) => line.id))}
+                      targetItemId={action}
                       onSource={openSource}
                       onChange={(item) =>
                         changeDetails((previous) => ({
@@ -712,190 +861,144 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       setDraft={setTranscriptDraft}
                       filters={transcriptFilters}
                       setFilters={setTranscriptFilters}
-                      cancel={() => transcriptNavigation.guard(() => {})}
+                      cancel={() => editorNavigation.guard(() => {})}
                       save={saveTranscriptChanges}
                     />
                   );
+                if (summaryDraft && editorDocument) {
+                  return (
+                    <DocumentEditor
+                      initial={editorDocument}
+                      beforeContent={revisionNotice}
+                      renderReference={renderEditorReference}
+                      onDirtyChange={setSummaryDirty}
+                      onReady={() => meetingScroll.current?.scrollTo({ top: summaryDraft.scrollTop, behavior: "instant" })}
+                      onCancel={() => editorNavigation.guard(() => {})}
+                      onSave={saveEditedSummary}
+                    />
+                  );
+                }
                 return (
                   <div className="space-y-6">
-                    {showSummaryToolbar && (
-                      <div
-                        role="group"
-                        aria-label="Summary toolbar"
-                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-transparent"
-                      >
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          {draft === null && (
-                            <Button
-                              variant="soft"
-                              onClick={() => openAssistant("customize")}
-                            >
-                              <Sparkles />
-                              Refine summary
-                            </Button>
-                          )}
-                          {pending.length > 0 ? (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="soft"
-                                  softTone="amber"
-                                  aria-label={`Clarify, ${pending.length} pending ${pending.length === 1 ? "item" : "items"}`}
-                                  onClick={() => openAssistant("clarify")}
-                                >
-                                  <MessageCircleQuestion className="size-4" />
-                                  Clarify
-                                  <span className="rounded-sm bg-warning-soft-hover px-1.5 tabular-nums">
-                                    {pending.length}
-                                  </span>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent
-                                className="max-w-64"
-                                sideOffset={5}
+                    <div
+                      role="group"
+                      aria-label="Summary toolbar"
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-transparent"
+                    >
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <Button
+                          variant="soft"
+                          onClick={() => openAssistant("customize")}
+                        >
+                          <Sparkles />
+                          Refine summary
+                        </Button>
+                        {pending.length > 0 ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="soft"
+                                softTone="amber"
+                                aria-label={`Clarify, ${pending.length} pending ${pending.length === 1 ? "item" : "items"}`}
+                                onClick={() => openAssistant("clarify")}
                               >
-                                {pending.length}{" "}
-                                {pending.length === 1 ? "item" : "items"} may
-                                need clarification. Improve the accuracy of your
-                                meeting summary.
-                              </TooltipContent>
-                            </Tooltip>
-                          ) : (
-                            details.clarifications.length > 0 && (
-                              <span className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
-                                <CircleCheck
-                                  aria-hidden="true"
-                                  className="size-4 shrink-0"
-                                />
-                                Clarification completed
-                              </span>
-                            )
-                          )}
-                        </div>
-                        {draft === null && (
-                          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-                            <IconActionButton
-                              label="Edit"
-                              onClick={() => setDraft(details.summaryDocument)}
+                                <MessageCircleQuestion className="size-4" />
+                                Clarify
+                                <span className="rounded-sm bg-warning-soft-hover px-1.5 tabular-nums">
+                                  {pending.length}
+                                </span>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent
+                              className="max-w-64"
+                              sideOffset={5}
                             >
-                              <Pencil />
-                            </IconActionButton>
-                            <IconActionButton
-                              label="Copy"
-                              onClick={async () => {
-                                try {
-                                  await navigator.clipboard.writeText(
-                                    details.summaryDocument,
-                                  );
-                                  notify("Meeting summary copied.");
-                                } catch {
-                                  notify(
-                                    "Clipboard unavailable. Use Export summary to download it.",
-                                  );
-                                }
-                              }}
-                            >
-                              <Copy />
-                            </IconActionButton>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <IconActionButton
-                                  label="Summary actions"
-                                  tooltip="More summary actions"
-                                >
-                                  <Ellipsis />
-                                </IconActionButton>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  disabled={!details.transcript.length}
-                                  onSelect={() => setRegenerate(true)}
-                                >
-                                  <RefreshCw />
-                                  Regenerate summary
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onSelect={() =>
-                                    exportMarkdown(
-                                      meeting.title + " summary",
-                                      details.summaryDocument,
-                                    )
-                                  }
-                                >
-                                  <Download />
-                                  Export summary
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
+                              {pending.length}{" "}
+                              {pending.length === 1 ? "item" : "items"} may
+                              need clarification. Improve the accuracy of your
+                              meeting summary.
+                            </TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          details.clarifications.length > 0 && (
+                            <span className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
+                              <CircleCheck
+                                aria-hidden="true"
+                                className="size-4 shrink-0"
+                              />
+                              Clarification completed
+                            </span>
+                          )
                         )}
                       </div>
-                    )}
+                      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+                        <IconActionButton
+                          ref={summaryEditTrigger}
+                          label="Edit"
+                          onClick={startSummaryEditing}
+                        >
+                          <Pencil />
+                        </IconActionButton>
+                        <IconActionButton
+                          label="Copy"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(
+                                details.summaryDocument,
+                              );
+                              notify("Meeting summary copied.");
+                            } catch {
+                              notify(
+                                "Clipboard unavailable. Use Export summary to download it.",
+                              );
+                            }
+                          }}
+                        >
+                          <Copy />
+                        </IconActionButton>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconActionButton
+                              label="Summary actions"
+                              tooltip="More summary actions"
+                            >
+                              <Ellipsis />
+                            </IconActionButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              disabled={!details.transcript.length}
+                              onSelect={() => setRegenerate(true)}
+                            >
+                              <RefreshCw />
+                              Regenerate summary
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                exportMarkdown(
+                                  meeting.title + " summary",
+                                  details.summaryDocument,
+                                )
+                              }
+                            >
+                              <Download />
+                              Export summary
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </div>
                     <div className="space-y-5">
-                      {details.summarySourceTranscriptRevision <
-                        details.transcriptRevision && (
-                        <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
-                          This summary predates the latest transcript revision.
-                        </p>
-                      )}
-                      {draft === null ? (
+                      {revisionNotice}
+                      {preparedSummary ? (
+                        <DocumentContent document={preparedSummary} renderReference={renderReadReference} />
+                      ) : (
                         <MeetingDocument
                           content={details.summaryDocument}
                           onAction={openAction}
-                          renderSource={(id, label, origin) => {
-                            const line = details.transcript.find((item) => item.id === id);
-                            return (
-                              <>
-                                {label}{" "}
-                                <span data-summary-citation={origin.citationId}>
-                                  <SourceCitation
-                                    label={label}
-                                    source={line && {
-                                      ...line,
-                                      speaker: {
-                                        ...speakerAppearance(line.speakerId),
-                                        name: speakerName(line.speakerId),
-                                      },
-                                    }}
-                                    active={playback.source === id}
-                                    onNavigate={() => openCitation(id, origin)}
-                                  />
-                                </span>
-                              </>
-                            );
-                          }}
+                          renderSource={(id, label, origin) =>
+                            renderReadReference({ href: "#transcript-" + id, label, markdown: "" }, origin)}
                         />
-                      ) : (
-                        <form
-                          className="space-y-3"
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            if (draft.trim()) saveSummary(draft.trim());
-                          }}
-                        >
-                          <label className="block space-y-2 text-sm font-medium">
-                            Summary Markdown
-                            <textarea
-                              autoFocus
-                              rows={14}
-                              className={textAreaClass}
-                              value={draft}
-                              onChange={(event) => setDraft(event.target.value)}
-                            />
-                          </label>
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => setDraft(null)}
-                            >
-                              Cancel
-                            </Button>
-                            <Button type="submit" disabled={!draft.trim()}>
-                              Save summary
-                            </Button>
-                          </div>
-                        </form>
                       )}
                     </div>
                   </div>
@@ -944,10 +1047,15 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           </SheetContent>
         </Sheet>
       )}
-      <TranscriptDiscardDialog
-        open={transcriptNavigation.confirming}
-        cancel={transcriptNavigation.cancel}
-        discard={transcriptNavigation.discard}
+      <DiscardChangesDialog
+        description={actionEditor
+          ? "Your changes to this action item will not be saved."
+          : summaryDraft
+            ? "Your changes to the summary will not be saved."
+            : "Your changes to the transcript will not be saved."}
+        open={editorNavigation.confirming}
+        cancel={editorNavigation.cancel}
+        discard={editorNavigation.discard}
       />
       {share && (
         <ShareMeeting
@@ -964,7 +1072,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           action="Regenerate summary"
           close={() => setRegenerate(false)}
           onConfirm={() =>
-            transcriptNavigation.guard(() =>
+            editorNavigation.guard(() =>
               saveSummary(regeneratedSummary(details.transcript), true),
             )
           }
@@ -976,7 +1084,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           description="Replace the current summary with the proposed draft."
           action="Apply summary"
           close={() => setProposed(null)}
-          onConfirm={() => transcriptNavigation.guard(() => saveSummary(proposed))}
+          onConfirm={() => editorNavigation.guard(() => saveSummary(proposed))}
         />
       )}
     </div>
