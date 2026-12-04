@@ -1,15 +1,10 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import {
-  LibraryBig,
-  Heart,
-  Users,
-  Shapes,
-  Plus,
-  Pencil,
-  Trash2,
-} from "lucide-react";
+import { LibraryBig, Users, Shapes, Plus, Pencil, Trash2 } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-layout";
+import { FavoriteIcon } from "@/components/shared/favorite-button";
+import { IconActionButton } from "@/components/shared/icon-action-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspace } from "@/providers/workspace";
@@ -24,109 +19,109 @@ export function CollectionsPage() {
     c.name.toLowerCase().includes(query.toLowerCase()),
   );
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Collections</h1>
-        <Button onClick={() => setEdit("new")}>
-          <Plus />
-          New Collection
-        </Button>
-      </div>
-      <section>
-        <h2 className="mb-3 text-sm font-medium">Smart Lists</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {[
-            {
-              id: "favorites",
-              name: "Favorites",
-              icon: Heart,
-              count: data.meetings.filter((m) => m.isFavorite).length,
-            },
-            {
-              id: "people",
-              name: "People",
-              icon: Users,
-              count: data.people.length,
-            },
-            {
-              id: "entities",
-              name: "Entities",
-              icon: Shapes,
-              count: data.entities.length,
-            },
-          ].map(({ id, name, icon: Icon, count }) => (
-            <Link
-              key={id}
-              href={"/collections/" + id}
-              className="flex items-center gap-3 rounded-lg border p-4 hover:bg-accent"
-            >
-              <Icon className="size-5 text-muted-foreground" />
-              <span>{name}</span>
-              <span className="ml-auto text-sm text-muted-foreground">
-                {count}
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-      <section>
-        <h2 className="mb-3 text-sm font-medium">
-          My Collections · {data.collections.length}
-        </h2>
-        <Input
-          aria-label="Search collections"
-          placeholder="Search collections…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="mb-4"
-        />
-        <div className="divide-y rounded-lg border">
-          {filtered.map((c) => (
-            <div key={c.id} className="flex items-center gap-3 p-4">
-              <LibraryBig
-                data-tone={c.tone}
-                className="size-5 shrink-0 text-(--ink)"
-              />
+    <>
+      <PageHeader
+        title="Collections"
+        actions={
+          <Button onClick={() => setEdit("new")}>
+            <Plus />
+            New Collection
+          </Button>
+        }
+      />
+      <div className="space-y-6">
+        <section>
+          <h2 className="mb-3 text-sm font-medium">Smart Lists</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                id: "favorites",
+                name: "Favorites",
+                icon: FavoriteIcon,
+                count: data.meetings.filter((m) => m.isFavorite).length,
+              },
+              {
+                id: "people",
+                name: "People",
+                icon: Users,
+                count: data.people.length,
+              },
+              {
+                id: "entities",
+                name: "Entities",
+                icon: Shapes,
+                count: data.entities.length,
+              },
+            ].map(({ id, name, icon: Icon, count }) => (
               <Link
-                href={"/collections/" + c.id}
-                className="min-w-0 flex-1 hover:underline"
+                key={id}
+                href={"/collections/" + id}
+                className="flex items-center gap-3 rounded-lg border p-4 hover:bg-accent"
               >
-                <span className="block truncate font-medium">{c.name}</span>
-                <span className="text-xs text-muted-foreground">
-                  {
-                    data.memberships.filter((x) => x.collectionId === c.id)
-                      .length
-                  }{" "}
-                  meetings
+                <Icon className="size-5 text-muted-foreground" />
+                <span>{name}</span>
+                <span className="ml-auto text-sm text-muted-foreground">
+                  {count}
                 </span>
               </Link>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={"Rename " + c.name}
-                onClick={() => setEdit(c)}
-              >
-                <Pencil />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={"Delete " + c.name}
-                onClick={() => setRemove(c)}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
-          {ready && !filtered.length && (
-            <p className="p-8 text-center text-sm text-muted-foreground">
-              {query
-                ? "No matching collections."
-                : "Create your first collection."}
-            </p>
-          )}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+        <section>
+          <h2 className="mb-3 text-sm font-medium">
+            My Collections · {data.collections.length}
+          </h2>
+          <Input
+            aria-label="Search collections"
+            placeholder="Search collections…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="mb-4"
+          />
+          <div className="divide-y rounded-lg border">
+            {filtered.map((c) => (
+              <div key={c.id} className="flex items-center gap-3 p-4">
+                <LibraryBig
+                  data-tone={c.tone}
+                  className="size-5 shrink-0 text-(--ink)"
+                />
+                <Link
+                  href={"/collections/" + c.id}
+                  className="min-w-0 flex-1 hover:underline"
+                >
+                  <span className="block truncate font-medium">{c.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {
+                      data.memberships.filter((x) => x.collectionId === c.id)
+                        .length
+                    }{" "}
+                    meetings
+                  </span>
+                </Link>
+                <IconActionButton
+                  label={"Rename " + c.name}
+                  onClick={() => setEdit(c)}
+                >
+                  <Pencil />
+                </IconActionButton>
+                <IconActionButton
+                  label={"Delete " + c.name}
+                  onClick={() => setRemove(c)}
+                >
+                  <Trash2 />
+                </IconActionButton>
+              </div>
+            ))}
+            {ready && !filtered.length && (
+              <p className="p-8 text-center text-sm text-muted-foreground">
+                {query
+                  ? "No matching collections."
+                  : "Create your first collection."}
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
       {edit && (
         <EditDialog
           title={edit === "new" ? "New Collection" : "Rename Collection"}
@@ -178,7 +173,7 @@ export function CollectionsPage() {
           }
         />
       )}
-    </div>
+    </>
   );
 }
 export function AssociationList({ kind }: { kind: "people" | "entities" }) {

@@ -11,6 +11,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { user } from "@/data/demo";
+import { requestEditorExit } from "@/components/shared/unsaved-changes";
 import { useWorkspace } from "@/providers/workspace";
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -99,7 +100,7 @@ export function AccountMenu() {
           <Crown />
           Upgrade Plan
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={signOut}>
+        <DropdownMenuItem onSelect={() => requestEditorExit(signOut)}>
           <LogOut />
           Sign Out
         </DropdownMenuItem>

@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { dateKey } from "@/lib/dates";
 import { activityMeetings } from "@/lib/activity";
 import { CalendarDays, FolderSearch, Plus, Search, Upload } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -147,8 +148,8 @@ export function MeetingsPage({
       {selectedDate && (
         <Button
           variant="secondary"
-          size="sm"
-          className="mb-4 text-[13px]"
+          size="compact"
+          className="mb-4"
           onClick={() => router.push("/meetings")}
         >
           Activity on {selectedDate} · Clear date filter
@@ -159,23 +160,21 @@ export function MeetingsPage({
           {scoped.length} meetings
         </p>
       )}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl leading-8 font-semibold tracking-tight break-words">
-            {heading ?? "Meetings"}
-          </h1>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setCreate("import")}>
-            <Upload />
-            Import
-          </Button>
-          <Button onClick={() => setCreate("new")}>
-            <Plus />
-            New Meeting
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title={heading ?? "Meetings"}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setCreate("import")}>
+              <Upload />
+              Import
+            </Button>
+            <Button onClick={() => setCreate("new")}>
+              <Plus />
+              New Meeting
+            </Button>
+          </>
+        }
+      />
       <div className="mb-5 border-b pb-4">
         <MeetingsToolbar
           value={filters}

@@ -53,14 +53,13 @@ function Choice({
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          size="sm"
+          size="compact"
           aria-label={name + (selected ? ": " + selected.name : "")}
           className={
-            "max-w-full text-[13px] font-normal shadow-none " +
-            (value && !sort ? "bg-accent" : "")
+            "max-w-full shadow-none " + (value && !sort ? "bg-accent" : "")
           }
         >
-          <Icon className="size-3.5 text-muted-foreground" />
+          <Icon className="text-muted-foreground" />
           <span className="truncate">{selected?.name ?? name}</span>
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
@@ -112,12 +111,8 @@ export function MeetingsToolbar({
       {!scoped && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-[13px] font-normal"
-            >
-              <FolderClosed className="size-3.5" />
+            <Button variant="outline" size="compact">
+              <FolderClosed />
               Collections
               {value.folder ? " (" + value.folder.split(",").length + ")" : ""}
               <ChevronDown className="size-3" />
@@ -178,11 +173,10 @@ export function MeetingsToolbar({
       {(value.query || value.person || value.folder || value.status) && (
         <Button
           variant="ghost"
-          size="sm"
-          className="text-[13px]"
+          size="compact"
           onClick={() => change({ ...defaultFilters, sort: value.sort })}
         >
-          <X className="size-3.5" />
+          <X />
           Clear filters
         </Button>
       )}

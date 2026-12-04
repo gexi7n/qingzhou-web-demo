@@ -3,6 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Pencil, Trash2 } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-layout";
+import { IconActionButton } from "@/components/shared/icon-action-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspace } from "@/providers/workspace";
@@ -22,17 +24,16 @@ export function ChatsPage({
   const [edit, setEdit] = useState<Conversation | null>(null);
   const [remove, setRemove] = useState<Conversation | null>(null);
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-semibold">AI Chats</h1>
-        <Button
-          variant="outline"
-          onClick={() => router.push("/chat?new=" + Date.now())}
-        >
-          <Plus />
-          New Chat
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        title="AI Chats"
+        actions={
+          <Button onClick={() => router.push("/chat?new=" + Date.now())}>
+            <Plus />
+            New Chat
+          </Button>
+        }
+      />
       <div className="grid min-h-[520px] gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
         <section>
           <h2 className="mb-3 text-sm font-medium">Chat History</h2>
@@ -64,22 +65,18 @@ export function ChatsPage({
                   >
                     {c.title}
                   </Link>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={"Rename " + c.title}
+                  <IconActionButton
+                    label={"Rename " + c.title}
                     onClick={() => setEdit(c)}
                   >
                     <Pencil />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={"Delete " + c.title}
+                  </IconActionButton>
+                  <IconActionButton
+                    label={"Delete " + c.title}
                     onClick={() => setRemove(c)}
                   >
                     <Trash2 />
-                  </Button>
+                  </IconActionButton>
                 </div>
               ))}
           </div>
@@ -127,6 +124,6 @@ export function ChatsPage({
           }}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -5,7 +5,6 @@ import {
   Ellipsis,
   Download,
   LibraryBig,
-  Heart,
   Pencil,
   Share2,
   Trash2,
@@ -29,11 +28,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EditDialog, ConfirmDialog } from "@/components/shared/edit-dialog";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { IconActionButton } from "@/components/shared/icon-action-button";
+import { FavoriteIcon } from "@/components/shared/favorite-button";
 
 export function MeetingActions({
   meeting,
@@ -43,6 +39,7 @@ export function MeetingActions({
   detail?: {
     onExport?: () => void;
     onDelete: () => void;
+    beforeDelete?: (proceed: () => void) => void;
   };
 }) {
   const { data, update, notify } = useWorkspace();
@@ -62,29 +59,18 @@ export function MeetingActions({
     dialog === "share"
       ? window.location.origin + "/meetings/" + meeting.id + "?demo=1"
       : "";
-  const trigger = (
-    <DropdownMenuTrigger asChild>
-      <Button
-        variant="ghost"
-        size={detail ? "icon-sm" : "icon-xs"}
-        className="relative z-10 text-muted-foreground"
-        aria-label={detail ? "More actions" : "Actions for " + meeting.title}
-      >
-        <Ellipsis />
-      </Button>
-    </DropdownMenuTrigger>
-  );
   return (
     <>
       <DropdownMenu>
-        {detail ? (
-          <Tooltip>
-            <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-            <TooltipContent>More actions</TooltipContent>
-          </Tooltip>
-        ) : (
-          trigger
-        )}
+        <DropdownMenuTrigger asChild>
+          <IconActionButton
+            className="relative z-10 text-muted-foreground"
+            label={detail ? "More actions" : "Actions for " + meeting.title}
+            tooltip="More actions"
+          >
+            <Ellipsis />
+          </IconActionButton>
+        </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
           <DropdownMenuItem onSelect={() => setDialog("rename")}>
             <Pencil />
@@ -99,7 +85,7 @@ export function MeetingActions({
               <DropdownMenuItem
                 onSelect={() => change({ isFavorite: !meeting.isFavorite })}
               >
-                <Heart />
+                <FavoriteIcon selected={!!meeting.isFavorite} />
                 {meeting.isFavorite
                   ? "Remove from Favorites"
                   : "Add to Favorites"}
@@ -119,7 +105,11 @@ export function MeetingActions({
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            onSelect={() => setDialog("delete")}
+            onSelect={() => {
+              const confirm = () => setDialog("delete");
+              if (detail?.beforeDelete) detail.beforeDelete(confirm);
+              else confirm();
+            }}
           >
             <Trash2 />
             {detail ? "Delete meeting" : "Delete"}

@@ -1,9 +1,23 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Clock3, Pause, Play, RotateCcw, RotateCw, Search } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, Pencil, Search, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { SoftTextarea } from "@/components/ui/soft-textarea";
+import { IconActionButton } from "@/components/shared/icon-action-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  CompactAudioPlayer,
+  useSimulatedPlayback,
+} from "./compact-audio-player";
+import { BackToSummaryButton } from "./citation-return";
+import { TranscriptSegmentRow } from "./transcript-segment";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -12,7 +26,18 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogCancel,
+  AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import { formatPlayback, segmentAt } from "@/lib/meeting-detail";
 import type { TranscriptSegment } from "@/types/meeting-detail";
 
@@ -38,66 +63,170 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
+export type TranscriptDraft = Record<string, string>;
+export type TranscriptFilters = { query: string; speaker: string };
+
+export function countTranscriptEdits(
+  segments: TranscriptSegment[],
+  draft: TranscriptDraft | null,
+) {
+  return draft
+    ? segments.filter((line) =>
+        Object.hasOwn(draft, line.id) && draft[line.id] !== line.text,
+      ).length
+    : 0;
+}
+
+export function TranscriptDiscardDialog({
+  open,
+  cancel,
+  discard,
+}: {
+  open: boolean;
+  cancel: () => void;
+  discard: () => void;
+}) {
+  const returnFocus = useRef<HTMLElement | null>(null);
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && cancel()}>
+      <AlertDialogContent
+        onOpenAutoFocus={() => {
+          const active = document.activeElement;
+          returnFocus.current = active instanceof HTMLElement ? active : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (returnFocus.current?.isConnected) {
+            returnFocus.current.focus({ preventScroll: true });
+          }
+        }}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Your changes to the transcript will not be saved.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel size="compact">Keep editing</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            size="compact"
+            onClick={discard}
+          >
+            Discard changes
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function Transcript({
   segments,
   speakerName,
+  speakerAppearance,
+  onBackToSummary,
   duration,
   position,
+  positioned,
   seek,
   source,
   draft,
   setDraft,
+  filters,
+  setFilters,
+  cancel,
   save,
 }: {
   segments: TranscriptSegment[];
   speakerName: (id: string) => string;
+  speakerAppearance: (
+    id: string,
+  ) => { tone?: number; avatar?: string | null } | undefined;
+  onBackToSummary?: () => void;
   duration: number;
   position: number;
+  positioned: boolean;
   seek: (seconds: number) => void;
   source?: string;
-  draft: TranscriptSegment[] | null;
-  setDraft: (draft: TranscriptSegment[] | null) => void;
-  save: (draft: TranscriptSegment[], regenerate: boolean) => void;
+  draft: TranscriptDraft | null;
+  setDraft: (draft: TranscriptDraft | null) => void;
+  filters: TranscriptFilters;
+  setFilters: (filters: TranscriptFilters) => void;
+  cancel: () => void;
+  save: (draft: TranscriptDraft, regenerate: boolean) => boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [speaker, setSpeaker] = useState("");
-  const [speed, setSpeed] = useState(1);
-  const [playing, setPlaying] = useState(false);
+  const { query, speaker } = filters;
   const [confirm, setConfirm] = useState(false);
-  const playback = playing && position < duration;
-  useEffect(() => {
-    if (!playback) return;
-    const started = performance.now();
-    const interval = setInterval(
-      () =>
-        seek(
-          Math.min(
-            duration,
-            position + ((performance.now() - started) / 1000) * speed,
-          ),
-        ),
-      200,
-    );
-    return () => clearInterval(interval);
-  }, [playback, duration, position, seek, speed]);
-
+  const list = useRef<HTMLDivElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const submitting = useRef(false);
+  const readingAnchor = useRef<{ id: string; top: number } | null>(null);
+  const restoreEditFocus = useRef(false);
+  const editing = draft !== null;
   const term = query.trim();
-  const display = (draft ?? segments).filter(
-    (line) =>
-      draft ||
-      ((!speaker || speaker === line.speakerId) &&
-        line.text.toLowerCase().includes(term.toLowerCase())),
-  );
-  const active = segmentAt(segments, position);
-  const dirty = draft?.some(
-    (line, index) => line.text !== segments[index].text,
+  const display = editing
+    ? segments
+    : segments.filter(
+        (line) =>
+          (!speaker || speaker === line.speakerId) &&
+          line.text.toLowerCase().includes(term.toLowerCase()),
+      );
+  const controller = useSimulatedPlayback(duration, position, seek);
+  const active =
+    positioned || controller.playback ? segmentAt(segments, position) : undefined;
+  const modified = countTranscriptEdits(segments, draft);
+  const hasBlank = !!draft && segments.some(
+    (line) => !(draft[line.id] ?? line.text).trim(),
   );
   const speakerIds = [...new Set(segments.map((line) => line.speakerId))];
+
+  useLayoutEffect(() => {
+    if (!editing) {
+      if (restoreEditFocus.current) {
+        editButton.current?.focus({ preventScroll: true });
+        restoreEditFocus.current = false;
+      }
+      return;
+    }
+    const anchor = readingAnchor.current;
+    const row = anchor && document.getElementById(anchor.id);
+    const scroller = list.current?.closest("[data-meeting-scroll]");
+    if (anchor && row && scroller) {
+      scroller.scrollTop += row.getBoundingClientRect().top - anchor.top;
+    }
+    (row?.querySelector("textarea") ?? list.current?.querySelector("textarea"))
+      ?.focus({ preventScroll: true });
+    readingAnchor.current = null;
+  }, [editing]);
+
+  function startEditing() {
+    restoreEditFocus.current = true;
+    const scroller = list.current?.closest("[data-meeting-scroll]");
+    if (scroller && list.current) {
+      const bounds = scroller.getBoundingClientRect();
+      const row = Array.from(list.current.children).find((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.bottom > bounds.top && rect.top < bounds.bottom;
+      });
+      if (row?.id) {
+        readingAnchor.current = { id: row.id, top: row.getBoundingClientRect().top };
+      }
+    }
+    setDraft({});
+  }
+
   function commit(regenerate: boolean) {
-    if (!draft) return;
-    save(draft, regenerate);
-    setConfirm(false);
-    setDraft(null);
+    if (!draft || !modified || hasBlank || submitting.current) return;
+    submitting.current = true;
+    try {
+      if (save(draft, regenerate)) setDraft(null);
+      setConfirm(false);
+    } finally {
+      submitting.current = false;
+    }
   }
   if (!segments.length)
     return (
@@ -107,200 +236,175 @@ export function Transcript({
     );
 
   return (
-    <div className="space-y-6">
-      <section
-        aria-label="Demo playback simulation"
-        className="rounded-xl border bg-muted/35 p-4"
+    <div>
+      <CompactAudioPlayer
+        duration={duration}
+        position={position}
+        seek={seek}
+        controller={controller}
+      />
+      <div
+        role="group"
+        aria-label="Transcript toolbar"
+        className={cn(
+          "mt-4 flex flex-wrap items-center justify-between gap-2",
+          (editing || onBackToSummary) && "sticky top-0 z-20 bg-background py-1",
+        )}
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="flex items-center gap-2 text-sm font-medium">
-            <Clock3 className="size-4 text-muted-foreground" /> Playback
-            simulation
-          </span>
-          <span className="text-xs text-muted-foreground">No audio track</span>
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={duration || 1}
-          step="any"
-          value={position}
-          disabled={!duration}
-          onChange={(event) => seek(Number(event.target.value))}
-          aria-label="Playback position"
-          aria-valuetext={
-            formatPlayback(position) + " of " + formatPlayback(duration)
-          }
-          className="block h-4 w-full cursor-pointer accent-primary"
-        />
-        <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground">
-          <output>{formatPlayback(position)}</output>
-          <span>{formatPlayback(duration)}</span>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Rewind 15 seconds"
-            onClick={() => seek(Math.max(0, position - 15))}
-          >
-            <RotateCcw />
-          </Button>
-          <Button
-            size="icon-sm"
-            disabled={!duration}
-            aria-label={playback ? "Pause simulation" : "Play simulation"}
-            onClick={() => {
-              if (position >= duration) seek(0);
-              setPlaying(!playback);
-            }}
-          >
-            {playback ? <Pause /> : <Play />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Forward 15 seconds"
-            onClick={() => seek(Math.min(duration, position + 15))}
-          >
-            <RotateCw />
-          </Button>
-          <select
-            className={selectClass}
-            value={speed}
-            aria-label="Playback speed"
-            onChange={(event) => setSpeed(Number(event.target.value))}
-          >
-            {[0.5, 0.75, 1, 1.25, 1.5, 2].map((value) => (
-              <option key={value} value={value}>
-                {value}×
-              </option>
-            ))}
-          </select>
-        </div>
-      </section>
-      <div className="flex flex-wrap items-center gap-2">
-        {!draft ? (
+        {!editing ? (
           <>
-            <label className="relative min-w-32 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
-              <Input
-                placeholder="Search transcript…"
-                aria-label="Search transcript"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="pl-9"
-              />
-            </label>
-            <select
-              className={selectClass}
-              aria-label="Filter by speaker"
-              value={speaker}
-              onChange={(event) => setSpeaker(event.target.value)}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              {onBackToSummary && (
+                <BackToSummaryButton onClick={onBackToSummary} />
+              )}
+              <label className="relative min-w-0 w-[220px] max-w-full">
+                <Search className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
+                <Input
+                  type="search"
+                  placeholder="Search transcript…"
+                  aria-label="Search transcript"
+                  value={query}
+                  onChange={(event) =>
+                    setFilters({ query: event.target.value, speaker })
+                  }
+                  className="h-8 pl-9 text-[13px] shadow-none md:text-[13px]"
+                />
+              </label>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="compact"
+                    aria-label={
+                      speaker
+                        ? "Filter by speaker: " + speakerName(speaker)
+                        : "Filter by speaker"
+                    }
+                    className="min-w-0 max-w-full"
+                  >
+                    <UsersRound />
+                    <span className="truncate">
+                      {speaker ? speakerName(speaker) : "All speakers"}
+                    </span>
+                    <ChevronDown className="size-3 text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  className="max-h-64 overflow-y-auto"
+                >
+                  <DropdownMenuRadioGroup
+                    value={speaker}
+                      onValueChange={(value) =>
+                        setFilters({ query, speaker: value })
+                      }
+                  >
+                    <DropdownMenuRadioItem value="">
+                      All speakers
+                    </DropdownMenuRadioItem>
+                    {speakerIds.map((id) => (
+                      <DropdownMenuRadioItem key={id} value={id}>
+                        {speakerName(id)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {(query || speaker) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="compact"
+                  onClick={() => setFilters({ query: "", speaker: "" })}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+            <IconActionButton
+              ref={editButton}
+              label="Edit transcript"
+              onClick={startEditing}
             >
-              <option value="">All speakers</option>
-              {speakerIds.map((id) => (
-                <option key={id} value={id}>
-                  {speakerName(id)}
-                </option>
-              ))}
-            </select>
-            {(query || speaker) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setQuery("");
-                  setSpeaker("");
-                }}
-              >
-                Clear filters
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setDraft(segments)}
-            >
-              Edit transcript
-            </Button>
+              <Pencil />
+            </IconActionButton>
           </>
         ) : (
           <>
-            <span className="mr-auto text-sm font-medium">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              {onBackToSummary && <BackToSummaryButton onClick={onBackToSummary} />}
+              <Pencil className="size-4 text-muted-foreground" aria-hidden />
               Editing transcript
-            </span>
-            <Button size="sm" variant="outline" onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              disabled={draft.some((line) => !line.text.trim())}
-              onClick={() => (dirty ? setConfirm(true) : setDraft(null))}
-            >
-              Save changes
-            </Button>
+              <span role="status" className="text-xs font-normal text-muted-foreground">
+                {modified > 0 && (modified === 1 ? "1 segment modified" : `${modified} segments modified`)}
+              </span>
+              {hasBlank && (
+                <span className="text-xs text-destructive">Each segment needs text.</span>
+              )}
+            </div>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Button size="compact" variant="ghost" onClick={cancel}>
+                Cancel
+              </Button>
+              <Button
+                ref={saveButton}
+                size="compact"
+                disabled={!modified || hasBlank}
+                onClick={() => setConfirm(true)}
+              >
+                Save changes
+              </Button>
+            </div>
           </>
         )}
       </div>
-      <div className="divide-y border-y">
+      <div ref={list} className="mt-6 space-y-2">
         {display.map((line, index) => {
-          const name = speakerName(line.speakerId);
+          const isPlaying = active === line.id && controller.playback;
           return (
-            <article
+            <TranscriptSegmentRow
               key={line.id}
               id={"transcript-" + line.id}
-              tabIndex={source === line.id ? -1 : undefined}
-              className={
-                "flex gap-3 px-3 py-4 " +
-                (active === line.id ? "bg-primary/12" : "")
+              source={source === line.id}
+              speaker={{
+                ...speakerAppearance(line.speakerId),
+                name: speakerName(line.speakerId),
+              }}
+              timestamp={formatPlayback(line.startSeconds)}
+              state={
+                isPlaying
+                  ? "playing"
+                  : active === line.id
+                    ? "positioned"
+                    : "idle"
               }
-              aria-current={active === line.id ? "true" : undefined}
+              onSeek={() => seek(line.startSeconds)}
+              onPlayback={() =>
+                isPlaying
+                  ? controller.pause()
+                  : controller.play(line.startSeconds)
+              }
             >
-              <Avatar className="mt-0.5 size-7">
-                <AvatarFallback className="text-[10px]">
-                  {name
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((value) => value[0])
-                    .join("")}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">{name}</span>
-                  <button
-                    type="button"
-                    className="rounded px-1 py-0.5 text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label={"Seek to " + formatPlayback(line.startSeconds)}
-                    onClick={() => seek(line.startSeconds)}
-                  >
-                    {formatPlayback(line.startSeconds)}
-                  </button>
-                </div>
-                {draft ? (
-                  <textarea
-                    rows={2}
-                    className={textAreaClass}
-                    aria-label={"Transcript segment " + (index + 1)}
-                    value={line.text}
-                    onChange={(event) =>
-                      setDraft(
-                        draft.map((item) =>
-                          item.id === line.id
-                            ? { ...item, text: event.target.value }
-                            : item,
-                        ),
-                      )
-                    }
-                  />
-                ) : (
-                  <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground/85">
-                    <Highlight text={line.text} query={term} />
-                  </p>
-                )}
-              </div>
-            </article>
+              {draft ? (
+                <SoftTextarea
+                  aria-label={"Transcript segment " + (index + 1)}
+                  aria-invalid={!(draft[line.id] ?? line.text).trim()}
+                  value={draft[line.id] ?? line.text}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    const next = { ...draft };
+                    if (text === line.text) delete next[line.id];
+                    else next[line.id] = text;
+                    setDraft(next);
+                  }}
+                />
+              ) : (
+                <p className="whitespace-pre-wrap break-words text-sm leading-[1.7] text-foreground">
+                  <Highlight text={line.text} query={term} />
+                </p>
+              )}
+            </TranscriptSegmentRow>
           );
         })}
         {!display.length && (
@@ -309,25 +413,38 @@ export function Transcript({
           </p>
         )}
       </div>
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Regenerate meeting summary?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The transcript has been updated. Would you like to regenerate the
-              summary based on the latest transcript, or keep the current
-              summary?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex-wrap">
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button variant="outline" onClick={() => commit(false)}>
+      <Dialog open={confirm} onOpenChange={setConfirm}>
+        <DialogContent
+          showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (saveButton.current ?? editButton.current)?.focus({ preventScroll: true });
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Regenerate meeting summary?</DialogTitle>
+            <DialogDescription className="space-y-2">
+              <span className="block">
+                You&apos;ve updated the transcript. Would you like to regenerate the meeting summary using the latest transcript?
+              </span>
+              <span className="block">
+                You can also save your changes and keep the current summary.
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-wrap">
+            <DialogClose asChild>
+              <Button size="compact" variant="ghost">Cancel</Button>
+            </DialogClose>
+            <Button size="compact" variant="outline" onClick={() => commit(false)}>
               Save transcript only
             </Button>
-            <Button onClick={() => commit(true)}>Regenerate summary</Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            <Button size="compact" onClick={() => commit(true)}>
+              Save &amp; regenerate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

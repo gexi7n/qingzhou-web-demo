@@ -1,4 +1,3 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Popover,
   PopoverContent,
@@ -6,25 +5,14 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-import { ParticipantAvatars } from "../participant-avatars";
+import { ParticipantAvatar, ParticipantAvatars } from "../participant-avatars";
 
-type Participant = { id: string; name: string; avatar?: string | null };
-
-function ParticipantAvatar({ name, avatar }: Participant) {
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("");
-
-  return (
-    <Avatar aria-hidden="true" className="size-5">
-      {avatar && <AvatarImage src={avatar} alt="" />}
-      <AvatarFallback className="text-[9px]">{initials}</AvatarFallback>
-    </Avatar>
-  );
-}
+type Participant = {
+  id: string;
+  name: string;
+  tone?: number;
+  avatar?: string | null;
+};
 
 export function MeetingParticipants({
   participants,

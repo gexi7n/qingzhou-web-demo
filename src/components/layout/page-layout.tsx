@@ -1,0 +1,40 @@
+import type { ReactNode } from "react";
+
+export function PageContainer({
+  children,
+  layout = "workspace",
+}: {
+  children: ReactNode;
+  layout?: "workspace" | "document";
+}) {
+  return (
+    <div
+      className={
+        layout === "document"
+          ? "mx-auto max-w-[900px] px-4 pt-6 pb-16 sm:px-8"
+          : "mx-auto box-content max-w-[960px] px-4 pt-6 pb-24 sm:px-6 lg:px-8"
+      }
+    >
+      {children}
+    </div>
+  );
+}
+
+export function PageHeader({
+  title,
+  actions,
+}: {
+  title: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <h1 className="min-w-0 text-2xl leading-8 font-semibold tracking-tight break-words">
+        {title}
+      </h1>
+      {actions && (
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      )}
+    </header>
+  );
+}

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -16,7 +16,6 @@ import {
   RefreshCw,
   Share2,
   Sparkles,
-  Star,
   X,
 } from "lucide-react";
 import { ConversationView } from "@/components/chat/conversation-view";
@@ -47,10 +46,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { IconActionButton } from "@/components/shared/icon-action-button";
+import { FavoriteButton } from "@/components/shared/favorite-button";
+import { PageContainer } from "@/components/layout/page-layout";
 import { ConfirmDialog } from "@/components/shared/edit-dialog";
 import { defaultMeetingDetail } from "@/data/meeting-detail";
 import { timeLabel } from "@/lib/dates";
 import {
+  regenerateTranscriptSummary,
   regeneratedSummary,
   saveTranscript,
   summaryPreview,
@@ -61,18 +64,32 @@ import type { Meeting } from "@/types";
 import type {
   MeetingDetailRecord,
   MeetingTab,
-  TranscriptSegment,
 } from "@/types/meeting-detail";
 import { MeetingActions } from "./meeting-actions";
-import { StatusBadge } from "./meeting-list";
+import { StatusBadge } from "./status-badge";
 import { ActionItems } from "./detail/action-items";
 import { Clarification } from "./detail/clarification";
 import { MeetingDocument } from "./detail/document";
+import {
+  captureCitationPosition,
+  restoreCitationPosition,
+  type CitationOrigin,
+  type CitationReadingPosition,
+} from "./detail/citation-return";
+import { SourceCitation } from "./detail/source-citation";
 import { Insights } from "./detail/insights";
 import { MeetingParticipants } from "./detail/participants";
 import { RadixTabs } from "./detail/tabs";
 import { exportMarkdown, meetingContent, ShareMeeting } from "./detail/share";
-import { textAreaClass, Transcript } from "./detail/transcript";
+import {
+  countTranscriptEdits,
+  textAreaClass,
+  Transcript,
+  TranscriptDiscardDialog,
+  type TranscriptDraft,
+  type TranscriptFilters,
+} from "./detail/transcript";
+import { useTranscriptNavigation } from "./detail/transcript-navigation";
 
 const views: { id: MeetingTab; label: string }[] = [
   { id: "summary", label: "Summary" },
@@ -137,13 +154,24 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   const [playback, setPlayback] = useState<{
     source?: string;
     seconds: number;
+    positioned?: boolean;
   }>({
     seconds: 0,
   });
   const [draft, setDraft] = useState<string | null>(null);
-  const [transcriptDraft, setTranscriptDraft] = useState<
-    TranscriptSegment[] | null
-  >(null);
+  const [transcriptDraft, setTranscriptDraft] = useState<TranscriptDraft | null>(null);
+  const [transcriptFilters, setTranscriptFilters] = useState<TranscriptFilters>({
+    query: "",
+    speaker: "",
+  });
+  const meetingScroll = useRef<HTMLDivElement>(null);
+  const pendingCitationReturn = useRef<CitationReadingPosition | null>(null);
+  const [citationVisit, setCitationVisit] = useState<{
+    meetingId: string;
+    segmentId: string;
+    readingPosition: CitationReadingPosition;
+    filters: TranscriptFilters;
+  } | null>(null);
   const [share, setShare] = useState(false);
   const [proposed, setProposed] = useState<string | null>(null);
   const [regenerate, setRegenerate] = useState(false);
@@ -155,6 +183,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   const requestedTab = query.get("tab");
   const tab = views.find((view) => view.id === requestedTab)?.id ?? "summary";
   const source = query.get("source") ?? undefined;
+  const activeCitationVisit =
+    tab === "transcript" && citationVisit?.meetingId === meeting.id && citationVisit.segmentId === source
+      ? citationVisit
+      : null;
   const action = query.get("action");
   const currentSource = details.transcript.find((line) => line.id === source);
   const collections = data.collections.filter((collection) =>
@@ -191,6 +223,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       (speaker?.personId ? personName(speaker.personId) : "Unknown speaker")
     );
   };
+  function speakerAppearance(id: string) {
+    const personId = details.speakers.find((speaker) => speaker.id === id)?.personId;
+    return personId ? peopleById.get(personId) : undefined;
+  }
   const content = isReady
     ? meetingContent(details, speakerName, personName)
     : [];
@@ -198,6 +234,15 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     playback.source === source
       ? playback.seconds
       : (currentSource?.startSeconds ?? playback.seconds);
+
+  const seekTranscript = useCallback((seconds: number) => {
+    setPlayback({ source, seconds, positioned: true });
+  }, [source]);
+  const exitTranscriptEditing = useCallback(() => setTranscriptDraft(null), []);
+  const transcriptNavigation = useTranscriptNavigation(
+    countTranscriptEdits(details.transcript, transcriptDraft) > 0,
+    exitTranscriptEditing,
+  );
 
   useEffect(() => {
     const target =
@@ -215,10 +260,24 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     return () => cancelAnimationFrame(frame);
   }, [tab, source, action]);
 
+  useLayoutEffect(() => {
+    const position = pendingCitationReturn.current;
+    if (tab !== "summary" || !position) return;
+    const frame = requestAnimationFrame(() => {
+      if (meetingScroll.current) restoreCitationPosition(meetingScroll.current, position);
+      pendingCitationReturn.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tab]);
+
   function changeTab(
     next: string,
-    options?: { source?: string; action?: string },
+    options?: { source?: string; action?: string; fromCitation?: boolean },
   ) {
+    if (citationVisit && !options?.fromCitation) {
+      setTranscriptFilters(citationVisit.filters);
+      setCitationVisit(null);
+    }
     const url = new URL(window.location.href);
     if (next === "summary") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
@@ -230,22 +289,60 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       window.history.pushState(null, "", url);
   }
 
-  function openSource(id: string) {
-    if (!wide) setOpen(false);
-    setPlayback({
-      source: id,
-      seconds:
-        details.transcript.find((line) => line.id === id)?.startSeconds ?? 0,
+  function requestTab(next: string) {
+    if (next === tab) return;
+    transcriptNavigation.guard(() => {
+      if (next === "summary" && activeCitationVisit) {
+        pendingCitationReturn.current = activeCitationVisit.readingPosition;
+      }
+      changeTab(next);
     });
-    if (tab === "transcript" && source === id)
-      document
-        .getElementById("transcript-" + id)
-        ?.scrollIntoView({ block: "nearest" });
-    changeTab("transcript", { source: id });
+  }
+
+  function openSource(id: string) {
+    transcriptNavigation.guard(() => {
+      if (!wide) setOpen(false);
+      setPlayback({
+        source: id,
+        positioned: true,
+        seconds:
+          details.transcript.find((line) => line.id === id)?.startSeconds ?? 0,
+      });
+      if (tab === "transcript" && source === id)
+        document
+          .getElementById("transcript-" + id)
+          ?.scrollIntoView({ block: "nearest" });
+      changeTab("transcript", { source: id });
+      if (source !== id || citationVisit) {
+        setTranscriptFilters({ query: "", speaker: "" });
+      }
+    });
+  }
+
+  function openCitation(id: string, origin: CitationOrigin) {
+    const segment = details.transcript.find((line) => line.id === id);
+    const container = meetingScroll.current;
+    if (!segment || !container) return;
+    const readingPosition = captureCitationPosition(container, origin);
+    transcriptNavigation.guard(() => {
+      setCitationVisit({
+        meetingId: meeting.id,
+        segmentId: id,
+        readingPosition,
+        filters: transcriptFilters,
+      });
+      const { query: search, speaker } = transcriptFilters;
+      setTranscriptFilters({
+        query: segment.text.toLowerCase().includes(search.trim().toLowerCase()) ? search : "",
+        speaker: speaker === segment.speakerId ? speaker : "",
+      });
+      setPlayback({ source: id, seconds: segment.startSeconds, positioned: true });
+      changeTab("transcript", { source: id, fromCitation: true });
+    });
   }
 
   function openAction(id: string) {
-    changeTab("actions", { action: id });
+    transcriptNavigation.guard(() => changeTab("actions", { action: id }));
   }
 
   function changeDetails(
@@ -274,6 +371,40 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         };
       }),
     }));
+  }
+
+  function saveTranscriptChanges(edits: TranscriptDraft, regenerateSummary: boolean) {
+    let saved = false;
+    changeDetails((previous) => {
+      const segments = previous.transcript.map((line) => {
+        const text = edits[line.id];
+        return text === undefined || text === line.text ? line : { ...line, text };
+      });
+      if (
+        segments.every((line, index) => line === previous.transcript[index]) ||
+        segments.some((line) => !line.text.trim())
+      ) return previous;
+      saved = true;
+      return saveTranscript(previous, segments, false);
+    });
+    if (!saved) {
+      notify("The transcript changed before saving. Review your edits and try again.");
+      return false;
+    }
+
+    if (!regenerateSummary) {
+      notify("Transcript updated.");
+      return true;
+    }
+
+    try {
+      changeDetails(regenerateTranscriptSummary);
+      changeTab("summary");
+      notify("Transcript updated and mock summary regenerated.");
+    } catch {
+      notify("Transcript updated. Summary regeneration failed. The previous summary was kept.");
+    }
+    return true;
   }
 
   function saveSummary(document: string, generated = false) {
@@ -350,8 +481,14 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
 
   return (
     <div className="flex h-full min-h-0 min-w-0">
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[900px] px-4 pt-6 pb-16 sm:px-8">
+      <div
+        ref={meetingScroll}
+        data-meeting-scroll
+        className={activeCitationVisit
+          ? "min-w-0 flex-1 overflow-y-auto scroll-pt-28"
+          : "min-w-0 flex-1 overflow-y-auto"}
+      >
+        <PageContainer layout="document">
           <header className="mb-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="min-w-0 flex-1 basis-52 text-[28px] leading-9 font-semibold tracking-tight break-words">
@@ -362,8 +499,8 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                   <>
                     <Button
                       variant="outline"
-                      size="sm"
-                      className="text-[13px] shadow-none"
+                      size="compact"
+                      className="shadow-none"
                       aria-expanded={open}
                       onClick={() => openAssistant("ask")}
                     >
@@ -374,62 +511,32 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       orientation="vertical"
                       className="mx-1 data-[orientation=vertical]:h-5"
                     />
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Share meeting"
-                          onClick={() => setShare(true)}
-                        >
-                          <Share2 />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Share meeting</TooltipContent>
-                    </Tooltip>
+                    <IconActionButton
+                      label="Share meeting"
+                      onClick={() => setShare(true)}
+                    >
+                      <Share2 />
+                    </IconActionButton>
                   </>
                 )}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={
-                        meeting.isFavorite
-                          ? "Remove from favorites"
-                          : "Add to favorites"
-                      }
-                      aria-pressed={!!meeting.isFavorite}
-                      onClick={() =>
-                        update((workspace) => ({
-                          ...workspace,
-                          meetings: workspace.meetings.map((item) =>
-                            item.id === meeting.id
-                              ? { ...item, isFavorite: !item.isFavorite }
-                              : item,
-                          ),
-                        }))
-                      }
-                    >
-                      <Star
-                        className={
-                          meeting.isFavorite
-                            ? "fill-current text-favorite"
-                            : undefined
-                        }
-                      />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {meeting.isFavorite
-                      ? "Remove from favorites"
-                      : "Add to favorites"}
-                  </TooltipContent>
-                </Tooltip>
+                <FavoriteButton
+                  selected={!!meeting.isFavorite}
+                  onClick={() =>
+                    update((workspace) => ({
+                      ...workspace,
+                      meetings: workspace.meetings.map((item) =>
+                        item.id === meeting.id
+                          ? { ...item, isFavorite: !item.isFavorite }
+                          : item,
+                      ),
+                    }))
+                  }
+                />
                 <MeetingActions
                   meeting={meeting}
                   detail={{
                     onDelete: () => router.replace(returnHref),
+                    beforeDelete: transcriptNavigation.guard,
                     onExport: content.length
                       ? () =>
                           exportMarkdown(
@@ -467,6 +574,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                   participants={meeting.participants.map((id) => ({
                     id,
                     name: personName(id),
+                    tone: peopleById.get(id)?.tone,
                     avatar: peopleById.get(id)?.avatar,
                   }))}
                 />
@@ -550,7 +658,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
             <RadixTabs
               label="Meeting workspace"
               value={tab}
-              change={changeTab}
+              change={requestTab}
               views={views}
               keepMounted="insights"
               listClassName={
@@ -593,23 +701,19 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       key={source ?? "transcript"}
                       segments={details.transcript}
                       speakerName={speakerName}
+                      speakerAppearance={speakerAppearance}
+                      onBackToSummary={activeCitationVisit ? () => requestTab("summary") : undefined}
                       duration={Math.max(0, Math.floor(meeting.minutes * 60))}
                       position={currentTime}
-                      seek={(seconds) => setPlayback({ source, seconds })}
+                      positioned={!!currentSource || !!playback.positioned}
+                      seek={seekTranscript}
                       source={source}
                       draft={transcriptDraft}
                       setDraft={setTranscriptDraft}
-                      save={(segments, makeSummary) => {
-                        changeDetails((previous) =>
-                          saveTranscript(previous, segments, makeSummary),
-                        );
-                        notify(
-                          makeSummary
-                            ? "Transcript saved and mock summary regenerated."
-                            : "Transcript saved. The summary was preserved.",
-                        );
-                        if (makeSummary) changeTab("summary");
-                      }}
+                      filters={transcriptFilters}
+                      setFilters={setTranscriptFilters}
+                      cancel={() => transcriptNavigation.guard(() => {})}
+                      save={saveTranscriptChanges}
                     />
                   );
                 return (
@@ -641,7 +745,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                                 >
                                   <MessageCircleQuestion className="size-4" />
                                   Clarify
-                                  <span className="rounded-sm bg-clarify-hover px-1.5 tabular-nums">
+                                  <span className="rounded-sm bg-warning-soft-hover px-1.5 tabular-nums">
                                     {pending.length}
                                   </span>
                                 </Button>
@@ -670,62 +774,38 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                         </div>
                         {draft === null && (
                           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label="Edit"
-                                  onClick={() =>
-                                    setDraft(details.summaryDocument)
-                                  }
-                                >
-                                  <Pencil />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Edit</TooltipContent>
-                            </Tooltip>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label="Copy"
-                                  onClick={async () => {
-                                    try {
-                                      await navigator.clipboard.writeText(
-                                        details.summaryDocument,
-                                      );
-                                      notify("Meeting summary copied.");
-                                    } catch {
-                                      notify(
-                                        "Clipboard unavailable. Use Export summary to download it.",
-                                      );
-                                    }
-                                  }}
-                                >
-                                  <Copy />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Copy</TooltipContent>
-                            </Tooltip>
+                            <IconActionButton
+                              label="Edit"
+                              onClick={() => setDraft(details.summaryDocument)}
+                            >
+                              <Pencil />
+                            </IconActionButton>
+                            <IconActionButton
+                              label="Copy"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(
+                                    details.summaryDocument,
+                                  );
+                                  notify("Meeting summary copied.");
+                                } catch {
+                                  notify(
+                                    "Clipboard unavailable. Use Export summary to download it.",
+                                  );
+                                }
+                              }}
+                            >
+                              <Copy />
+                            </IconActionButton>
                             <DropdownMenu>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-sm"
-                                      aria-label="Summary actions"
-                                    >
-                                      <Ellipsis />
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  More summary actions
-                                </TooltipContent>
-                              </Tooltip>
+                              <DropdownMenuTrigger asChild>
+                                <IconActionButton
+                                  label="Summary actions"
+                                  tooltip="More summary actions"
+                                >
+                                  <Ellipsis />
+                                </IconActionButton>
+                              </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 <DropdownMenuItem
                                   disabled={!details.transcript.length}
@@ -762,7 +842,28 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                         <MeetingDocument
                           content={details.summaryDocument}
                           onAction={openAction}
-                          onSource={openSource}
+                          renderSource={(id, label, origin) => {
+                            const line = details.transcript.find((item) => item.id === id);
+                            return (
+                              <>
+                                {label}{" "}
+                                <span data-summary-citation={origin.citationId}>
+                                  <SourceCitation
+                                    label={label}
+                                    source={line && {
+                                      ...line,
+                                      speaker: {
+                                        ...speakerAppearance(line.speakerId),
+                                        name: speakerName(line.speakerId),
+                                      },
+                                    }}
+                                    active={playback.source === id}
+                                    onNavigate={() => openCitation(id, origin)}
+                                  />
+                                </span>
+                              </>
+                            );
+                          }}
                         />
                       ) : (
                         <form
@@ -802,7 +903,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
               }}
             />
           )}
-        </div>
+        </PageContainer>
       </div>
       {wide ? (
         open && (
@@ -843,6 +944,11 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           </SheetContent>
         </Sheet>
       )}
+      <TranscriptDiscardDialog
+        open={transcriptNavigation.confirming}
+        cancel={transcriptNavigation.cancel}
+        discard={transcriptNavigation.discard}
+      />
       {share && (
         <ShareMeeting
           meeting={meeting}
@@ -858,7 +964,9 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           action="Regenerate summary"
           close={() => setRegenerate(false)}
           onConfirm={() =>
-            saveSummary(regeneratedSummary(details.transcript), true)
+            transcriptNavigation.guard(() =>
+              saveSummary(regeneratedSummary(details.transcript), true),
+            )
           }
         />
       )}
@@ -868,7 +976,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           description="Replace the current summary with the proposed draft."
           action="Apply summary"
           close={() => setProposed(null)}
-          onConfirm={() => saveSummary(proposed)}
+          onConfirm={() => transcriptNavigation.guard(() => saveSummary(proposed))}
         />
       )}
     </div>

@@ -1,0 +1,38 @@
+"use client";
+
+import { Star } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { IconActionButton } from "./icon-action-button";
+
+export function FavoriteIcon({
+  selected = false,
+  className,
+}: {
+  selected?: boolean;
+  className?: string;
+}) {
+  return (
+    <Star
+      aria-hidden="true"
+      className={cn(selected && "fill-current text-favorite-active", className)}
+    />
+  );
+}
+
+export function FavoriteButton({
+  selected,
+  onClick,
+}: {
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <IconActionButton
+      label={selected ? "Remove from favorites" : "Add to favorites"}
+      aria-pressed={selected}
+      onClick={onClick}
+    >
+      <FavoriteIcon selected={selected} />
+    </IconActionButton>
+  );
+}

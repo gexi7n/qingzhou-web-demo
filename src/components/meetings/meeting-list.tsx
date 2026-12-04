@@ -2,45 +2,15 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  CircleAlert,
-  Clock3,
-  FolderClosed,
-  LoaderCircle,
-  MessageCircleQuestion,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Clock3, FolderClosed } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { useWorkspace } from "@/providers/workspace";
 import { dateHeading, dateKey, timeLabel } from "@/lib/dates";
 import { MeetingActions } from "./meeting-actions";
 import { ParticipantAvatars } from "./participant-avatars";
-import type { Meeting, MeetingStatus } from "@/types";
+import { StatusBadge } from "./status-badge";
+import type { Meeting } from "@/types";
 
-export function StatusBadge({ status }: { status: MeetingStatus }) {
-  if (status === "Completed") return null;
-  const Icon =
-    status === "Failed"
-      ? CircleAlert
-      : status === "Processing"
-        ? LoaderCircle
-        : MessageCircleQuestion;
-  const tone =
-    status === "Failed"
-      ? "bg-destructive/10 text-destructive"
-      : status === "Needs Clarification"
-        ? "bg-warning-bg text-warning"
-        : "bg-muted text-muted-foreground";
-  return (
-    <Badge
-      variant="secondary"
-      className={tone + " h-5 gap-1 rounded-md text-xs font-medium"}
-    >
-      <Icon />
-      {status}
-    </Badge>
-  );
-}
 function MeetingItem({ m }: { m: Meeting }) {
   const path = usePathname();
   const collection =

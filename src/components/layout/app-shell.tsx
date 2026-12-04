@@ -27,6 +27,7 @@ import { useWorkspace } from "@/providers/workspace";
 
 import { navigation } from "./navigation";
 import { AppSidebar } from "./app-sidebar";
+import { PageContainer } from "./page-layout";
 
 function WorkspaceSearch({ close }: { close: () => void }) {
   const [query, setQuery] = useState("");
@@ -196,14 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {meetingWorkspace ? (
             children
           ) : (
-            <div
-              className={cn(
-                "mx-auto box-content max-w-[960px] px-4 pb-24 sm:px-6 lg:px-8",
-                pathname === "/meetings" ? "pt-6" : "pt-8",
-              )}
-            >
-              {children}
-            </div>
+            <PageContainer>{children}</PageContainer>
           )}
         </main>
       </div>

@@ -35,15 +35,22 @@ export function saveTranscript(
   transcript: TranscriptSegment[],
   regenerate: boolean,
 ): MeetingDetailRecord {
-  const transcriptRevision = detail.transcriptRevision + 1;
-  if (!regenerate) return { ...detail, transcript, transcriptRevision };
-  return {
+  const updated = {
     ...detail,
     transcript,
-    transcriptRevision,
-    summaryDocument: regeneratedSummary(transcript),
+    transcriptRevision: detail.transcriptRevision + 1,
+  };
+  return regenerate ? regenerateTranscriptSummary(updated) : updated;
+}
+
+export function regenerateTranscriptSummary(
+  detail: MeetingDetailRecord,
+): MeetingDetailRecord {
+  return {
+    ...detail,
+    summaryDocument: regeneratedSummary(detail.transcript),
     summaryRevision: detail.summaryRevision + 1,
-    summarySourceTranscriptRevision: transcriptRevision,
+    summarySourceTranscriptRevision: detail.transcriptRevision,
   };
 }
 

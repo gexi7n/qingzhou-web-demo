@@ -16,6 +16,36 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-## UI component reuse
+## UI Consistency
 
-Before implementing any new UI element, check whether an existing shared component or semantic design token can be reused. Do not create page-specific variants of existing product components without an explicit design requirement.
+Before implementing any new UI element, check whether an existing shared component or semantic design token can be reused.
+
+Do not create page-specific variants of existing product components without an explicit design requirement.
+
+Use the existing design system as the single source of truth for typography, spacing, colors, button sizes, icons and component states.
+
+## Task Scope
+
+Only modify files and components relevant to the current task.
+
+Avoid unrelated refactoring and unrequested feature development.
+
+Preserve previously approved UI layouts and existing business logic.
+
+## Verification
+
+Run relevant code checks and functional tests.
+
+Do not generate acceptance screenshots, videos or visual reports unless explicitly requested.
+
+Provide a concise completion summary, verification results and known issues.
+
+Do not mark unexecuted checks as passed.
+
+## Git & Deployment
+
+Do not automatically commit, push, deploy, publish, create pull requests or trigger remote deployments.
+
+Keep changes in the local workspace.
+
+Wait for explicit user approval before performing any Git publication or deployment operation.

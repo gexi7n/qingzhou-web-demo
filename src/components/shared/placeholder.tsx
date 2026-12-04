@@ -7,6 +7,7 @@ import {
   EmptyTitle,
   EmptyMedia,
 } from "@/components/ui/empty";
+import { PageHeader } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 export function Placeholder({
   title,
@@ -17,7 +18,7 @@ export function Placeholder({
 }) {
   return (
     <>
-      <h1 className="mb-6 text-3xl font-semibold tracking-tight">{title}</h1>
+      <PageHeader title={title} />
       <Empty className="border">
         <EmptyHeader>
           <EmptyMedia variant="icon">

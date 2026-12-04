@@ -1,11 +1,18 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { CitationOrigin } from "./citation-return";
 
 type DocumentLinks = {
+  renderSource?: (id: string, label: string, origin: CitationOrigin) => ReactNode;
   onAction?: (id: string) => void;
   onSource?: (id: string) => void;
 };
 
-function inline(text: string, { onAction, onSource }: DocumentLinks) {
+function inline(
+  text: string,
+  { onAction, onSource, renderSource }: DocumentLinks,
+  blockId: string,
+  occurrences: Map<string, number>,
+) {
   return text
     .split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g)
     .map((part, index) => {
@@ -17,6 +24,17 @@ function inline(text: string, { onAction, onSource }: DocumentLinks) {
         );
       const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
       const target = link?.[2].match(/^#(action|transcript)-(.+)$/);
+      if (link && target?.[1] === "transcript" && renderSource) {
+        const key = JSON.stringify([target[2], link[1]]);
+        const occurrence = occurrences.get(key) ?? 0;
+        occurrences.set(key, occurrence + 1);
+        const citationId = encodeURIComponent(key) + "-" + occurrence;
+        return (
+          <Fragment key={index}>
+            {renderSource(target[2], link[1], { citationId, blockId })}
+          </Fragment>
+        );
+      }
       const navigate = target?.[1] === "action" ? onAction : onSource;
       if (link && target && navigate) {
         return (
@@ -52,6 +70,11 @@ export function MeetingDocument({
 }: { content: string } & DocumentLinks) {
   const lines = content.split("\n");
   const blocks = [];
+  const occurrences = new Map<string, number>();
+  const anchor = (line: string) =>
+    links.renderSource && line.includes("](#transcript-")
+      ? { "data-summary-block": line, tabIndex: -1 }
+      : undefined;
   for (let index = 0; index < lines.length;) {
     const line = lines[index].trim();
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
@@ -67,9 +90,10 @@ export function MeetingDocument({
       blocks.push(
         <Title
           key={key}
+          {...anchor(line)}
           className="mt-6 first:mt-0 font-semibold tracking-tight text-foreground"
         >
-          {inline(heading[2], links)}
+          {inline(heading[2], links, line, occurrences)}
         </Title>,
       );
       index++;
@@ -95,13 +119,13 @@ export function MeetingDocument({
           }
         >
           {items.map((item, i) => (
-            <li key={i}>{inline(item, links)}</li>
+            <li key={i} {...anchor(item)}>{inline(item, links, item, occurrences)}</li>
           ))}
         </List>,
       );
       continue;
     }
-    blocks.push(<p key={key}>{inline(line, links)}</p>);
+    blocks.push(<p key={key} {...anchor(line)}>{inline(line, links, line, occurrences)}</p>);
     index++;
   }
   return (
