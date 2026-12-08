@@ -101,7 +101,8 @@ try {
   assert.equal(await columns(), 1);
   assert(await health.evaluate(region => region.scrollWidth <= region.clientWidth));
   await reports.getByRole("button", { name: "Meeting Efficiency Report", exact: true }).first().click();
-  await reports.getByRole("heading", { name: "Executive Summary", exact: true }).waitFor();
+  await page.getByRole("article", { name: "Consultant report detail" })
+    .getByRole("heading", { name: "Executive Summary", exact: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("qingzhou.workspace.v1"))
     .meetings.find(meeting => meeting.id === "meeting-1").detail), original);
 
