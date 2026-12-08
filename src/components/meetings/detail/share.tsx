@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatPlayback } from "@/lib/meeting-detail";
+import { consultantReportStatus, meetingReports } from "@/lib/consultant-reports";
 import { healthMetrics } from "./insights";
 import type { Meeting } from "@/types";
 import type { MeetingDetailRecord } from "@/types/meeting-detail";
@@ -31,6 +32,7 @@ export function meetingContent(
   speakerName: (id: string) => string,
   personName: (id: string) => string,
 ) {
+  const reports = meetingReports(detail).filter((report) => consultantReportStatus(report) === "ready");
   return [
     { label: "Summary", content: detail.summaryDocument },
     {
@@ -75,8 +77,8 @@ export function meetingContent(
         : "",
     },
     {
-      label: "Consultant Report",
-      content: detail.report ? "Mock report\n\n" + detail.report.content : "",
+      label: reports.length > 1 ? "Consultant Reports" : "Consultant Report",
+      content: reports.map((report) => "Mock report\n\n" + report.content).join("\n\n---\n\n"),
     },
   ].filter((item) => item.content.trim());
 }

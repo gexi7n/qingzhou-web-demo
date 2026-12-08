@@ -15,20 +15,49 @@ export type CitationSource = {
   speaker: { name: string; tone?: number; avatar?: string | null };
 };
 
-export const citationStyle =
+const citationStyle =
   "inline-flex h-5 items-center gap-1 rounded-[4px] bg-muted px-1.5 align-middle text-xs font-medium leading-none whitespace-nowrap text-muted-foreground tabular-nums";
 
-export function SourceCitation({
-  source,
-  label,
-  active,
-  onNavigate,
-}: {
+const citationHover =
+  "hover:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_6%)] hover:text-foreground";
+
+type ReadingCitationProps = {
+  mode?: "reading";
   source?: CitationSource;
   label: string;
   active?: boolean;
   onNavigate: () => void;
-}) {
+};
+
+type EditingCitationProps = {
+  mode: "editing";
+  startSeconds?: number;
+  label: string;
+  selected: boolean;
+};
+
+function CitationPillContent({ timestamp }: { timestamp: string }) {
+  return <><Clock aria-hidden className="size-3" />{timestamp}</>;
+}
+
+export function SourceCitation(props: ReadingCitationProps | EditingCitationProps) {
+  if (props.mode !== "editing") return <ReadingCitation {...props} />;
+  return (
+    <span
+      title={props.label}
+      data-citation-selected={props.selected}
+      className={cn(
+        citationStyle,
+        "cursor-pointer",
+        props.selected ? "ring-1 ring-inset ring-primary" : citationHover,
+      )}
+    >
+      <CitationPillContent timestamp={props.startSeconds === undefined ? "Source unavailable" : formatPlayback(props.startSeconds)} />
+    </span>
+  );
+}
+
+function ReadingCitation({ source, label, active, onNavigate }: ReadingCitationProps) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const action = useRef<HTMLButtonElement>(null);
@@ -45,8 +74,7 @@ export function SourceCitation({
   if (!source) {
     return (
       <span className={citationStyle} title={label}>
-        <Clock aria-hidden className="size-3" />
-        Source unavailable
+        <CitationPillContent timestamp="Source unavailable" />
       </span>
     );
   }
@@ -68,7 +96,7 @@ export function SourceCitation({
           aria-controls={open ? previewId : undefined}
           className={cn(
             citationStyle,
-            "hover:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_6%)] hover:text-foreground",
+            citationHover,
             active && "bg-ai-soft-bg text-ai-soft-foreground hover:bg-ai-soft-hover hover:text-ai-soft-foreground",
           )}
           onPointerEnter={(event) => event.pointerType !== "touch" && preview(true, 300)}
@@ -87,8 +115,7 @@ export function SourceCitation({
           }}
           onClick={navigate}
         >
-          <Clock aria-hidden className="size-3" />
-          {timestamp}
+          <CitationPillContent timestamp={timestamp} />
         </button>
       </PopoverAnchor>
       <PopoverContent

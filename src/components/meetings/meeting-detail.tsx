@@ -1,11 +1,10 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   CircleAlert,
   CircleCheck,
-  Clock,
   Copy,
   Download,
   Ellipsis,
@@ -51,11 +50,19 @@ import { IconActionButton } from "@/components/shared/icon-action-button";
 import { FavoriteButton } from "@/components/shared/favorite-button";
 import { PageContainer } from "@/components/layout/page-layout";
 import { ConfirmDialog } from "@/components/shared/edit-dialog";
-import { defaultMeetingDetail } from "@/data/meeting-detail";
+import { consultants, defaultMeetingDetail } from "@/data/meeting-detail";
+import { designMetricAnalysis } from "@/data/design-review";
+import { hasHealthTranscript, hasMeetingHealth, meetingHealthStatus } from "@/lib/meeting-health";
+import { getHealthRequest, runDemoHealthRequest, subscribeToHealthRequests } from "@/lib/meeting-health-demo";
 import { timeLabel } from "@/lib/dates";
 import {
+  appendConsultantReport, consultantReportStatus, meetingReports, removeConsultantReport,
+  renameConsultantReport, replaceConsultantReport, settleConsultantReport, startConsultantReportAttempt,
+  type ConsultantReportOutcome,
+} from "@/lib/consultant-reports";
+import { buildDemoConsultantReport, recoverConsultantReportAttempt, runConsultantReportAttempt } from "@/lib/consultant-report-generation";
+import {
   regenerateTranscriptSummary,
-  formatPlayback,
   regeneratedSummary,
   saveTranscript,
   summaryPreview,
@@ -64,6 +71,7 @@ import type { MeetingIntent } from "@/lib/meeting-reply";
 import { useWorkspace } from "@/providers/workspace";
 import type { Meeting } from "@/types";
 import type {
+  ConsultantReport,
   MeetingDetailRecord,
   MeetingTab,
 } from "@/types/meeting-detail";
@@ -76,12 +84,14 @@ import { ActionItems } from "./detail/action-items";
 import { Clarification } from "./detail/clarification";
 import { MeetingDocument } from "./detail/document";
 import {
-  captureCitationPosition,
-  restoreCitationPosition,
+  captureSourcePosition,
+  restoreSourcePosition,
+  type ActionItemsView,
   type CitationOrigin,
-  type CitationReadingPosition,
+  type SourceOrigin,
+  type SourceReadingPosition,
 } from "./detail/citation-return";
-import { citationStyle, SourceCitation } from "./detail/source-citation";
+import { SourceCitation } from "./detail/source-citation";
 import { DocumentContent } from "@/components/shared/document-editor/document-content";
 import { DocumentEditor } from "@/components/shared/document-editor/document-editor";
 import { internalReference, prepareDocument, type DocumentReference } from "@/components/shared/document-editor/markdown";
@@ -102,6 +112,7 @@ const views: { id: MeetingTab; label: string }[] = [
   { id: "actions", label: "Action Items" },
   { id: "transcript", label: "Transcript" },
 ];
+const sourceOriginTab = { summary: "summary", "action-items": "actions" } as const;
 
 const wideQuery = "(min-width: 1100px)";
 function subscribe(listener: () => void) {
@@ -178,17 +189,27 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     speaker: "",
   });
   const meetingScroll = useRef<HTMLDivElement>(null);
-  const pendingCitationReturn = useRef<CitationReadingPosition | null>(null);
-  const [citationVisit, setCitationVisit] = useState<{
+  const pendingSourceReturn = useRef<SourceReadingPosition | null>(null);
+  const [restoredActionView, setRestoredActionView] = useState<ActionItemsView>();
+  const [sourceVisit, setSourceVisit] = useState<{
     meetingId: string;
     segmentId: string;
-    readingPosition: CitationReadingPosition;
+    timestamp: number;
+    readingPosition: SourceReadingPosition;
     filters: TranscriptFilters;
   } | null>(null);
   const [share, setShare] = useState(false);
   const [proposed, setProposed] = useState<string | null>(null);
   const [regenerate, setRegenerate] = useState(false);
   const details = meeting.detail ?? defaultMeetingDetail(meeting);
+  const { reports: savedReports, report: legacyReport } = details;
+  const reports = useMemo(() => meetingReports({ reports: savedReports, report: legacyReport }), [savedReports, legacyReport]);
+  const healthRequest = useSyncExternalStore(
+    subscribeToHealthRequests,
+    () => getHealthRequest(meeting.id),
+    () => undefined,
+  );
+  const healthStatus = meetingHealthStatus(details, healthRequest);
   const preparedSummary = useMemo(() => prepareDocument(details.summaryDocument), [details.summaryDocument]);
   const editorDocument = useMemo(
     () => summaryDraft && prepareDocument(summaryDraft.markdown),
@@ -199,12 +220,13 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   const requestedTab = query.get("tab");
   const tab = views.find((view) => view.id === requestedTab)?.id ?? "summary";
   const source = query.get("source") ?? undefined;
-  const activeCitationVisit =
-    tab === "transcript" && citationVisit?.meetingId === meeting.id && citationVisit.segmentId === source
-      ? citationVisit
+  const activeSourceVisit =
+    tab === "transcript" && sourceVisit?.meetingId === meeting.id && sourceVisit.segmentId === source
+      ? sourceVisit
       : null;
+  const transcriptById = useMemo(() => new Map(details.transcript.map((line) => [line.id, line])), [details.transcript]);
   const action = query.get("action");
-  const currentSource = details.transcript.find((line) => line.id === source);
+  const currentSource = source ? transcriptById.get(source) : undefined;
   const collections = data.collections.filter((collection) =>
     data.memberships.some(
       (item) =>
@@ -243,13 +265,20 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     const personId = details.speakers.find((speaker) => speaker.id === id)?.personId;
     return personId ? peopleById.get(personId) : undefined;
   }
+  function citationSource(id: string) {
+    const line = transcriptById.get(id);
+    return line && {
+      ...line,
+      speaker: { ...speakerAppearance(line.speakerId), name: speakerName(line.speakerId) },
+    };
+  }
   const content = isReady
     ? meetingContent(details, speakerName, personName)
     : [];
   const currentTime =
     playback.source === source
       ? playback.seconds
-      : (currentSource?.startSeconds ?? playback.seconds);
+      : (activeSourceVisit?.timestamp ?? currentSource?.startSeconds ?? playback.seconds);
 
   const seekTranscript = useCallback((seconds: number) => {
     setPlayback({ source, seconds, positioned: true });
@@ -285,11 +314,11 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   }, [tab, source, action]);
 
   useLayoutEffect(() => {
-    const position = pendingCitationReturn.current;
-    if (tab !== "summary" || !position) return;
+    const position = pendingSourceReturn.current;
+    if (!position || tab !== sourceOriginTab[position.type]) return;
     const frame = requestAnimationFrame(() => {
-      if (meetingScroll.current) restoreCitationPosition(meetingScroll.current, position);
-      pendingCitationReturn.current = null;
+      if (meetingScroll.current) restoreSourcePosition(meetingScroll.current, position);
+      pendingSourceReturn.current = null;
     });
     return () => cancelAnimationFrame(frame);
   }, [tab]);
@@ -302,12 +331,13 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
 
   function changeTab(
     next: string,
-    options?: { source?: string; action?: string; fromCitation?: boolean },
+    options?: { source?: string; action?: string; fromSource?: boolean },
   ) {
-    if (citationVisit && !options?.fromCitation) {
-      setTranscriptFilters(citationVisit.filters);
-      setCitationVisit(null);
+    if (sourceVisit && !options?.fromSource) {
+      setTranscriptFilters(sourceVisit.filters);
+      setSourceVisit(null);
     }
+    if (next !== "actions") setRestoredActionView(undefined);
     const url = new URL(window.location.href);
     if (next === "summary") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
@@ -322,8 +352,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   function requestTab(next: string) {
     if (next === tab) return;
     editorNavigation.guard(() => {
-      if (next === "summary" && activeCitationVisit) {
-        pendingCitationReturn.current = activeCitationVisit.readingPosition;
+      const position = activeSourceVisit?.readingPosition;
+      if (position && next === sourceOriginTab[position.type]) {
+        pendingSourceReturn.current = position;
+        if (position.type === "action-items") setRestoredActionView(position.view);
       }
       changeTab(next);
     });
@@ -343,21 +375,22 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           .getElementById("transcript-" + id)
           ?.scrollIntoView({ block: "nearest" });
       changeTab("transcript", { source: id });
-      if (source !== id || citationVisit) {
+      if (source !== id || sourceVisit) {
         setTranscriptFilters({ query: "", speaker: "" });
       }
     });
   }
 
-  function openCitation(id: string, origin: CitationOrigin) {
-    const segment = details.transcript.find((line) => line.id === id);
+  function openCitation(id: string, origin: SourceOrigin) {
+    const segment = transcriptById.get(id);
     const container = meetingScroll.current;
     if (!segment || !container) return;
-    const readingPosition = captureCitationPosition(container, origin);
+    const readingPosition = captureSourcePosition(container, origin);
     editorNavigation.guard(() => {
-      setCitationVisit({
+      const target = { segmentId: id, timestamp: segment.startSeconds };
+      setSourceVisit({
         meetingId: meeting.id,
-        segmentId: id,
+        ...target,
         readingPosition,
         filters: transcriptFilters,
       });
@@ -366,8 +399,8 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         query: segment.text.toLowerCase().includes(search.trim().toLowerCase()) ? search : "",
         speaker: speaker === segment.speakerId ? speaker : "",
       });
-      setPlayback({ source: id, seconds: segment.startSeconds, positioned: true });
-      changeTab("transcript", { source: id, fromCitation: true });
+      setPlayback({ source: target.segmentId, seconds: target.timestamp, positioned: true });
+      changeTab("transcript", { source: target.segmentId, fromSource: true });
     });
   }
 
@@ -402,6 +435,112 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         };
       }),
     }), { requirePersistence });
+  }
+
+  function saveReportChange(transform: (previous: MeetingDetailRecord) => MeetingDetailRecord, message: string) {
+    changeDetails((previous) => {
+      const next = transform(previous);
+      if (next === previous) throw new Error("Consultant report changed before saving.");
+      return next;
+    }, true);
+    notify(message);
+  }
+
+  function finishReport(reportId: string, attemptId: string, outcome: ConsultantReportOutcome) {
+    let changed = false;
+    function write(result: ConsultantReportOutcome, requirePersistence: boolean) {
+      changed = false;
+      changeDetails((previous) => {
+        const next = replaceConsultantReport(previous, reportId, (report) => settleConsultantReport(report, attemptId, result));
+        changed = next !== previous;
+        return next;
+      }, requirePersistence);
+    }
+
+    let result = outcome;
+    try {
+      write(result, true);
+    } catch {
+      if (!changed) return;
+      result = { status: "failed", generationError: outcome.status === "failed" ? outcome.generationError : "generation" };
+      write(result, false);
+    }
+    if (changed && !(result.status === "failed" && result.generationError === "interrupted")) {
+      notify(result.status === "ready" ? "Consultant report is ready" : "Couldn't generate consultant report");
+    }
+  }
+
+  const interruptReport = useEffectEvent((reportId: string, attemptId: string) => {
+    finishReport(reportId, attemptId, { status: "failed", generationError: "interrupted" });
+  });
+  useEffect(() => {
+    for (const report of reports) {
+      const { id, attemptId } = report;
+      if (report.status === "generating" && attemptId) {
+        void recoverConsultantReportAttempt(attemptId, () => interruptReport(id, attemptId));
+      }
+    }
+  }, [reports]);
+
+  function queueReport(consultantId: string, retry?: ConsultantReport) {
+    const consultant = consultants.find((item) => item.id === consultantId);
+    if (!isReady || !meeting.id.trim() || !consultant || (retry && retry.meetingId !== meeting.id)) return false;
+    const report = retry ?? {
+      id: crypto.randomUUID(),
+      meetingId: meeting.id,
+      consultantId,
+      content: "",
+      createdAt: new Date().toISOString(),
+    };
+    const attemptId = crypto.randomUUID();
+    runConsultantReportAttempt(attemptId, () => {
+      let accepted = false;
+      changeDetails((previous) => {
+        const next = retry
+          ? replaceConsultantReport(previous, report.id, (current) =>
+              consultantReportStatus(current) === "failed" && current.consultantId === consultantId
+                ? startConsultantReportAttempt(current, attemptId) : current)
+          : appendConsultantReport(previous, startConsultantReportAttempt(report, attemptId));
+        accepted = next !== previous;
+        if (!accepted) throw new Error("Report no longer accepts this attempt.");
+        return next;
+      }, true);
+      if (!accepted) throw new Error("Meeting is no longer available.");
+    }, () => buildDemoConsultantReport({
+      meetingTitle: meeting.title,
+      consultantId,
+      consultantRole: consultant.role,
+      assessment: details.health?.assessment,
+    }), (outcome) => finishReport(report.id, attemptId, outcome));
+    return true;
+  }
+
+  function retryReport(id: string) {
+    const report = reports.find((item) => item.id === id);
+    try {
+      if (report && queueReport(report.consultantId, report)) return;
+    } catch {
+      // The failed row remains available if the retry cannot start.
+    }
+    notify("Could not start the report. Try again.");
+  }
+
+  function generateMeetingHealth() {
+    const status = meetingHealthStatus(details, getHealthRequest(meeting.id));
+    if (status !== "pending" && status !== "failed") return;
+    const transcriptRevision = details.transcriptRevision;
+    void runDemoHealthRequest(meeting.id, (health) => {
+      let saved = false;
+      changeDetails((previous) => {
+        if (hasMeetingHealth(previous.health)) return previous;
+        if (previous.transcriptRevision !== transcriptRevision || !hasHealthTranscript(previous)) {
+          throw new Error("Meeting transcript changed during analysis.");
+        }
+        saved = true;
+        return { ...previous, health };
+      }, true);
+      if (saved) notify("Demo meeting health analysis is ready for " + meeting.title + ".");
+    });
   }
 
   function saveTranscriptChanges(edits: TranscriptDraft, regenerateSummary: boolean) {
@@ -500,39 +639,25 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         </button>
       );
     }
-    const line = details.transcript.find((item) => item.id === id);
     return (
       <>
         {reference.label}{" "}
         <span data-summary-citation={origin.citationId}>
           <SourceCitation
             label={reference.label}
-            source={line && {
-              ...line,
-              speaker: { ...speakerAppearance(line.speakerId), name: speakerName(line.speakerId) },
-            }}
+            source={citationSource(id)}
             active={playback.source === id}
-            onNavigate={() => openCitation(id, origin)}
+            onNavigate={() => openCitation(id, { type: "summary", ...origin })}
           />
         </span>
       </>
     );
   }
 
-  function renderEditorReference(reference: DocumentReference) {
-    const [, kind, id] = internalReference.exec(reference.href) ?? [];
-    if (kind !== "transcript") return <span className="underline underline-offset-4">{reference.label}</span>;
-    const line = details.transcript.find((item) => item.id === id);
-    return (
-      <>
-        {reference.label}{" "}
-        <span className={citationStyle}>
-          <Clock aria-hidden className="size-3" />
-          {line ? formatPlayback(line.startSeconds) : "Source unavailable"}
-        </span>
-      </>
-    );
-  }
+  const summaryCitationContext = useMemo(() => {
+    const timestamps = new Map(details.transcript.map((line) => ["#transcript-" + line.id, line.startSeconds]));
+    return { scope: "meeting:" + meeting.id, timestamp: (href: string) => timestamps.get(href) };
+  }, [meeting.id, details.transcript]);
 
   const revisionNotice = details.summarySourceTranscriptRevision < details.transcriptRevision && (
     <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
@@ -603,7 +728,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       <div
         ref={meetingScroll}
         data-meeting-scroll
-        className={activeCitationVisit
+        className={activeSourceVisit
           ? "min-w-0 flex-1 overflow-y-auto scroll-pt-28"
           : "min-w-0 flex-1 overflow-y-auto"}
       >
@@ -788,13 +913,24 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                   return (
                     <Insights
                       meetingId={meeting.id}
-                      meetingTitle={meeting.title}
                       health={details.health}
-                      report={details.report}
+                      healthStatus={healthStatus}
+                      onGenerateHealth={generateMeetingHealth}
+                      metricAnalysis={meeting.id === "meeting-1" ? designMetricAnalysis : undefined}
+                      reports={reports}
                       onAction={openAction}
                       onSource={openSource}
-                      onReport={(report) =>
-                        changeDetails((previous) => ({ ...previous, report }))
+                      sourceTimestamp={(segmentId) => transcriptById.get(segmentId)?.startSeconds}
+                      notify={notify}
+                      onGenerateReport={(requestedMeetingId, consultantId) =>
+                        requestedMeetingId === meeting.id && queueReport(consultantId)
+                      }
+                      onRetryReport={retryReport}
+                      onRenameReport={(id, title) =>
+                        saveReportChange((previous) => renameConsultantReport(previous, id, title), "Report renamed.")
+                      }
+                      onDeleteReport={(id) =>
+                        saveReportChange((previous) => removeConsultantReport(previous, id), "Report deleted.")
                       }
                     />
                   );
@@ -831,9 +967,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                         }));
                         notify("Action item deleted.");
                       }}
-                      sourceSegmentIds={new Set(details.transcript.map((line) => line.id))}
+                      sourceFor={citationSource}
+                      initialView={restoredActionView}
                       targetItemId={action}
-                      onSource={openSource}
+                      onSource={openCitation}
                       onChange={(item) =>
                         changeDetails((previous) => ({
                           ...previous,
@@ -851,7 +988,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       segments={details.transcript}
                       speakerName={speakerName}
                       speakerAppearance={speakerAppearance}
-                      onBackToSummary={activeCitationVisit ? () => requestTab("summary") : undefined}
+                      sourceReturn={activeSourceVisit && {
+                        origin: activeSourceVisit.readingPosition.type,
+                        onClick: () => requestTab(sourceOriginTab[activeSourceVisit.readingPosition.type]),
+                      }}
                       duration={Math.max(0, Math.floor(meeting.minutes * 60))}
                       position={currentTime}
                       positioned={!!currentSource || !!playback.positioned}
@@ -870,7 +1010,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                     <DocumentEditor
                       initial={editorDocument}
                       beforeContent={revisionNotice}
-                      renderReference={renderEditorReference}
+                      citationContext={summaryCitationContext}
                       onDirtyChange={setSummaryDirty}
                       onReady={() => meetingScroll.current?.scrollTo({ top: summaryDraft.scrollTop, behavior: "instant" })}
                       onCancel={() => editorNavigation.guard(() => {})}

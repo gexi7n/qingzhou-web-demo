@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import type { Editor } from "@tiptap/core";
+import { isTextSelection, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
@@ -153,7 +153,7 @@ export function DocumentFormattingToolbar({
         scrollTarget: scroller ?? undefined,
       }}
       shouldShow={({ view, state, from, to, element }) =>
-        !linkOpen && !view.composing && !state.selection.empty &&
+        !linkOpen && !view.composing && isTextSelection(state.selection) && !state.selection.empty &&
         !!state.doc.textBetween(from, to).trim() &&
         (view.hasFocus() || element.contains(document.activeElement))
       }
@@ -182,7 +182,6 @@ export function DocumentFormattingToolbar({
           key={label}
           label={label}
           aria-pressed={!!active}
-          disabled={ui?.protectedSelection}
           className={active ? "bg-muted" : undefined}
           onMouseDown={(event) => event.preventDefault()}
           onClick={apply}

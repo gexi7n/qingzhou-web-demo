@@ -1,20 +1,43 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import { getMarkRange, type Editor, type JSONContent } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, NodeViewWrapper, useEditor, type ReactNodeViewProps } from "@tiptap/react";
 import { Pencil } from "lucide-react";
-import { getMarkRange, type Editor, type JSONContent } from "@tiptap/core";
+import { SourceCitation } from "@/components/meetings/detail/source-citation";
 import { isModShortcut } from "@/lib/keyboard-shortcuts";
 import { DocumentFormattingToolbar, formattingMenuKey, restoreDocumentFocus, selectionContainsReference } from "./document-formatting-toolbar";
 import { DocumentLinkEditor, type LinkSelection } from "./document-link-editor";
 import { Button } from "@/components/ui/button";
 import { documentTypography } from "./document-content";
-import { documentExtensions, ProtectedReference, serializeDocument, type DocumentReference } from "./markdown";
+import { documentExtensions, isTranscriptReference, ProtectedReference, serializeDocument, type DocumentReference } from "./markdown";
+import { citationClipboardPlugin, citationClipboardRule, type CitationContext } from "./citation-clipboard";
+
+function ReferenceView({ node, selected, extension }: ReactNodeViewProps) {
+  const reference = node.attrs as DocumentReference;
+  const context = extension.options.citationContext as CitationContext;
+  return (
+    <NodeViewWrapper as="span" contentEditable={false} data-document-reference="">
+      {isTranscriptReference(reference.href) ? (
+        <>
+          {reference.label}{" "}
+          <SourceCitation
+            mode="editing"
+            label={reference.label}
+            selected={selected}
+            startSeconds={context.timestamp(reference.href)}
+          />
+        </>
+      ) : <span className="underline underline-offset-4">{reference.label}</span>}
+    </NodeViewWrapper>
+  );
+}
 
 export function DocumentEditor({
   initial,
   beforeContent,
-  renderReference,
+  citationContext,
   onDirtyChange,
   onReady,
   onCancel,
@@ -22,7 +45,7 @@ export function DocumentEditor({
 }: {
   initial: JSONContent;
   beforeContent?: ReactNode;
-  renderReference: (reference: DocumentReference) => ReactNode;
+  citationContext: CitationContext;
   onDirtyChange: (dirty: boolean) => void;
   onReady?: () => void;
   onCancel: () => void;
@@ -34,18 +57,24 @@ export function DocumentEditor({
   const extensions = useMemo(() => documentExtensions.map((extension) => (
     extension === ProtectedReference
       ? ProtectedReference.extend({
+          addOptions() {
+            return { citationContext };
+          },
+          parseHTML() {
+            return [citationClipboardRule(citationContext)];
+          },
+          addProseMirrorPlugins() {
+            return [
+              ...(this.parent?.() ?? []),
+              citationClipboardPlugin(this.editor.schema, citationContext),
+            ];
+          },
           addNodeView() {
-            return ReactNodeViewRenderer(function ReferenceView({ node }: ReactNodeViewProps) {
-              return (
-                <NodeViewWrapper as="span" contentEditable={false} data-document-reference="">
-                  {renderReference(node.attrs as DocumentReference)}
-                </NodeViewWrapper>
-              );
-            }, { as: "span" });
+            return ReactNodeViewRenderer(ReferenceView, { as: "span" });
           },
         })
       : extension
-  )), [renderReference]);
+  )), [citationContext]);
   function openLink(active: Editor) {
     if (active.view.composing || selectionContainsReference(active)) return;
     const selection = active.state.selection;
@@ -65,6 +94,15 @@ export function DocumentEditor({
     immediatelyRender: false,
     shouldRerenderOnTransaction: false,
     editorProps: {
+      handleClickOn(view, _pos, node, nodePos, event, direct) {
+        if (!direct || event.shiftKey || event.button !== 0 ||
+          node.type.name !== "documentReference" || !isTranscriptReference(node.attrs.href)) {
+          return false;
+        }
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)));
+        view.focus();
+        return true;
+      },
       handleKeyDown(view, event) {
         if (!editor || event.defaultPrevented) return false;
         if (event.isComposing || view.composing || event.keyCode === 229) {

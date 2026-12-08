@@ -76,6 +76,20 @@ export function DocumentContent({
       case "codeBlock": return <pre key={key}><code>{children}</code></pre>;
       case "hardBreak": return <br key={key} />;
       case "horizontalRule": return <hr key={key} />;
+      case "table": {
+        const [header, ...rows] = children ?? [];
+        return (
+          <div key={key} role="region" aria-label="Document table" tabIndex={0} className="max-w-full overflow-x-auto">
+            <table className="w-max min-w-full border-collapse text-left">
+              <thead>{header}</thead>
+              <tbody>{rows}</tbody>
+            </table>
+          </div>
+        );
+      }
+      case "tableRow": return <tr key={key}>{children}</tr>;
+      case "tableHeader": return <th key={key} scope="col" className="min-w-32 border px-3 py-2 font-semibold">{children}</th>;
+      case "tableCell": return <td key={key} className="min-w-32 border px-3 py-2">{children}</td>;
       default: return <Fragment key={key}>{children}</Fragment>;
     }
   }

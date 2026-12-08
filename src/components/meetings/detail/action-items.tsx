@@ -7,6 +7,8 @@ import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { dateKey } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { ActionItemRow, type ActionItemAssignee } from "./action-item-row";
+import type { ActionItemsView, ActionSourceOrigin } from "./citation-return";
+import { SourceCitation, type CitationSource } from "./source-citation";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,7 +52,8 @@ export function ActionItems({
   onCreate,
   onEdit,
   onDelete,
-  sourceSegmentIds,
+  sourceFor,
+  initialView,
   targetItemId,
   onChange,
   onSource,
@@ -65,13 +68,16 @@ export function ActionItems({
   onCreate: (item: ActionItem) => void;
   onEdit: (id: string, changes: Partial<ActionItemFields>) => void;
   onDelete: (id: string) => void;
-  sourceSegmentIds: ReadonlySet<string>;
+  sourceFor: (segmentId: string) => CitationSource | undefined;
+  initialView?: ActionItemsView;
   targetItemId?: string | null;
   onChange: (item: ActionItem) => void;
-  onSource: (segmentId: string) => void;
+  onSource: (segmentId: string, origin: ActionSourceOrigin) => void;
 }) {
-  const [filter, setFilter] = useState<(typeof filters)[number]["value"]>("all");
-  const [disclosure, setDisclosure] = useState<{ target: typeof targetItemId; open: boolean }>();
+  const [filter, setFilter] = useState<ActionItemsView["filter"]>(initialView?.filter ?? "all");
+  const [disclosure, setDisclosure] = useState<{ target: typeof targetItemId; open: boolean } | undefined>(
+    () => initialView && { target: targetItemId, open: initialView.expanded },
+  );
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const toDelete = items.find((item) => item.id === deleteId);
   const today = useLocalActionDate();
@@ -153,14 +159,29 @@ export function ActionItems({
         item={item}
         assignee={item.assigneeId ? peopleById.get(item.assigneeId) : undefined}
         today={today}
-        source={item.sourceSegmentIds.find((id) => sourceSegmentIds.has(id))}
+        citations={Array.from(new Set(item.sourceSegmentIds), (id) => {
+          const source = sourceFor(id);
+          if (!source) return null;
+          return (
+            <SourceCitation
+              key={id}
+              source={source}
+              label={"Source for " + item.title}
+              onNavigate={() => onSource(id, {
+                type: "action-items",
+                itemId: item.id,
+                referenceId: id,
+                view: { filter, expanded },
+              })}
+            />
+          );
+        })}
         onToggle={(checked) => {
           restoreToggle.current = item.id;
           onChange({ ...item, completed: checked });
         }}
         onEdit={() => openEditor(item)}
         onDelete={() => guard(() => setDeleteId(item.id))}
-        onSource={onSource}
       />
     );
   }

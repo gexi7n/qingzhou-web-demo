@@ -41,11 +41,21 @@ export function RadixTabs({
           <Tabs.Trigger
             key={view.id}
             value={view.id}
+            onPointerDown={secondary ? undefined : (event) => {
+              // Radix may focus the trigger programmatically during a pointer activation.
+              if (event.button === 0) event.currentTarget.setAttribute("data-pointer-focus", "");
+            }}
+            onKeyDown={secondary ? undefined : (event) => {
+              event.currentTarget.removeAttribute("data-pointer-focus");
+            }}
+            onBlur={secondary ? undefined : (event) => {
+              event.currentTarget.removeAttribute("data-pointer-focus");
+            }}
             className={cn(
-              "shrink-0 border-b-2 border-transparent px-0.5 font-medium whitespace-nowrap text-muted-foreground outline-offset-[-2px] hover:text-foreground data-[state=active]:border-(--assistant-accent) data-[state=active]:text-foreground",
+              "shrink-0 border-b-2 border-transparent px-0.5 font-medium whitespace-nowrap text-muted-foreground hover:text-foreground data-[state=active]:border-(--assistant-accent) data-[state=active]:text-foreground",
               secondary
-                ? "py-2.5 text-xs"
-                : "inline-flex h-10 items-center text-sm",
+                ? "py-2.5 text-xs outline-offset-[-2px]"
+                : "inline-flex h-10 items-center text-sm focus-visible:outline-hidden focus-visible:underline focus-visible:decoration-dotted focus-visible:decoration-2 focus-visible:underline-offset-2 data-[pointer-focus]:focus-visible:no-underline",
             )}
           >
             {view.label}

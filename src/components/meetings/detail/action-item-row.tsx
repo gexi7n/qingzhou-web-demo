@@ -1,11 +1,10 @@
 "use client";
 
-import { CalendarDays, Check, Ellipsis, Link2, Pencil, Trash2, UserRound } from "lucide-react";
-import { useRef } from "react";
+import { CalendarDays, Check, Ellipsis, Pencil, Trash2, UserRound } from "lucide-react";
+import { useRef, type ReactNode } from "react";
 import { Checkbox } from "radix-ui";
 import { ParticipantAvatar } from "@/components/meetings/participant-avatars";
 import { IconActionButton } from "@/components/shared/icon-action-button";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,20 +65,18 @@ export function ActionItemRow({
   item,
   assignee,
   today,
-  source,
+  citations,
   onToggle,
   onEdit,
   onDelete,
-  onSource,
 }: {
   item: ActionItem;
   assignee?: ActionItemAssignee;
   today: string;
-  source?: string;
+  citations?: ReactNode;
   onToggle: (completed: boolean) => void;
   onEdit: () => void;
   onDelete: () => void;
-  onSource: (id: string) => void;
 }) {
   const menuActionSelected = useRef(false);
   return (
@@ -120,18 +117,7 @@ export function ActionItemRow({
             <span aria-hidden="true" className="h-3 w-px bg-border" />
             <DueDate value={item.dueDate} today={today} completed={item.completed} />
           </span>
-          {source && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              className="h-5 bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-              onClick={() => onSource(source)}
-            >
-              <Link2 aria-hidden className="size-3" />
-              View source
-            </Button>
-          )}
+          {citations}
         </div>
       </div>
       <DropdownMenu>

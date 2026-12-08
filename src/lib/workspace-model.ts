@@ -9,6 +9,7 @@ import {
   defaultMeetingDetail,
   designReviewClarifications,
 } from "../data/meeting-detail";
+import { migrateConsultantReports } from "./consultant-reports";
 
 export function uniqueMemberships(items: CollectionMembership[]) {
   return [
@@ -88,6 +89,7 @@ export function migrateWorkspace(
       }
       return {
         ...meeting,
+        detail: meeting.detail && migrateConsultantReports(meeting.detail),
         isFavorite: !!m.isFavorite,
         entityIds: m.entityIds ?? (m.id === "meeting-1" ? ["qingzhou"] : []),
       };

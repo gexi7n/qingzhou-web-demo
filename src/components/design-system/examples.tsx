@@ -8,7 +8,7 @@ import {
   Share2,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconActionButton } from "@/components/shared/icon-action-button";
 import { ParticipantAvatarGroup } from "@/components/meetings/participant-avatars";
+import { ConsultantAvatar } from "@/components/meetings/consultant-avatar";
+import { consultants } from "@/data/meeting-detail";
 import { DocumentContent } from "@/components/shared/document-editor/document-content";
 import { DocumentEditor } from "@/components/shared/document-editor/document-editor";
 import { prepareDocument, type DocumentReference } from "@/components/shared/document-editor/markdown";
@@ -28,6 +30,15 @@ import { ActionItems, useLocalActionDate } from "@/components/meetings/detail/ac
 import { dateKey } from "@/lib/dates";
 import { StatusBadge } from "@/components/meetings/status-badge";
 import { RadixTabs } from "@/components/meetings/detail/tabs";
+import { Insights } from "@/components/meetings/detail/insights";
+import { ConsultantReports } from "@/components/meetings/detail/consultant-reports";
+import { ConsultantReportDetail } from "@/components/meetings/detail/consultant-report-detail";
+import { ConsultantOptionCard, ConsultantOptionGroup, ConsultantSelector } from "@/components/meetings/detail/consultant-selector";
+import { MeetingDocument } from "@/components/meetings/detail/document";
+import { meetingReports, settleConsultantReport, startConsultantReportAttempt, type ConsultantReportOutcome } from "@/lib/consultant-reports";
+import { buildDemoConsultantReport, runConsultantReportAttempt } from "@/lib/consultant-report-generation";
+import { MeetingHealthOverview, MeetingHealthState, type MetricAnalysis } from "@/components/meetings/detail/meeting-health";
+import type { MeetingHealthStatus } from "@/lib/meeting-health";
 import {
   CompactAudioPlayer,
   useSimulatedPlayback,
@@ -38,12 +49,13 @@ import {
   type TranscriptDraft,
   type TranscriptFilters,
 } from "@/components/meetings/detail/transcript";
-import type { ActionItem, TranscriptSegment } from "@/types/meeting-detail";
+import type { ActionItem, ConsultantReport, MeetingHealth, TranscriptSegment } from "@/types/meeting-detail";
 import {
-  BackToSummaryButton,
-  captureCitationPosition,
-  restoreCitationPosition,
-  type CitationReadingPosition,
+  SourceReturnButton,
+  captureSourcePosition,
+  restoreSourcePosition,
+  type ActionItemsView,
+  type SourceReadingPosition,
 } from "@/components/meetings/detail/citation-return";
 import { SourceCitation } from "@/components/meetings/detail/source-citation";
 import { TranscriptSegmentRow } from "@/components/meetings/detail/transcript-segment";
@@ -56,7 +68,10 @@ export function ActionItemsExample() {
 
 function ActionItemsDemo({ today }: { today: string }) {
   const [editor, setEditor] = useState<ActionItemDraft | null>(null);
-  const [showSource, setShowSource] = useState(false);
+  const [excerpt, setExcerpt] = useState<TranscriptSegment | null>(null);
+  const [restoredView, setRestoredView] = useState<ActionItemsView>();
+  const container = useRef<HTMLDivElement>(null);
+  const origin = useRef<SourceReadingPosition | null>(null);
   const closeEditor = useCallback(() => setEditor(null), []);
   const navigation = useEditorNavigation(actionItemDraftIsDirty(editor), closeEditor);
 
@@ -64,39 +79,69 @@ function ActionItemsDemo({ today }: { today: string }) {
     const yesterday = new Date(`${today}T12:00:00`);
     yesterday.setDate(yesterday.getDate() - 1);
     const sample = [
-      { title: "Share the prototype before the walkthrough", assigneeId: people[0].id, dueDate: today, completed: false, sourceSegmentIds: ["gallery-source"] },
+      { title: "Share the prototype before the walkthrough", assigneeId: people[1].id, dueDate: today, completed: false, sourceSegmentIds: [editingSegments[0].id] },
       { title: "Review keyboard navigation", assigneeId: people[1].id, dueDate: dateKey(yesterday), completed: false, sourceSegmentIds: [] },
       { title: "Collect feedback after the walkthrough", assigneeId: null, dueDate: "", completed: false, sourceSegmentIds: [] },
       { title: "Confirm next year's review schedule", assigneeId: people[0].id, dueDate: today ? `${Number(today.slice(0, 4)) + 1}-01-15` : "", completed: false, sourceSegmentIds: [] },
-      { title: "Confirm the walkthrough agenda", assigneeId: people[1].id, dueDate: "2025-12-02", completed: true, sourceSegmentIds: [] },
+      { title: "Confirm the walkthrough agenda", assigneeId: people[0].id, dueDate: "2025-12-02", completed: true, sourceSegmentIds: [editingSegments[1].id] },
     ];
     return sample.map((item, index) => ({ ...item, id: "gallery-task-" + index, meetingId: "gallery" }));
   });
 
+  useLayoutEffect(() => {
+    if (excerpt || !origin.current || !container.current) return;
+    restoreSourcePosition(container.current, origin.current);
+    origin.current = null;
+  }, [excerpt]);
+
   return (
     <>
-      <ActionItems
-        items={items}
-        people={people}
-        sourceSegmentIds={new Set(["gallery-source"])}
-        meetingId="gallery"
-        participantIds={people.slice(0, 2).map((person) => person.id)}
-        editor={editor}
-        setEditor={setEditor}
-        guard={navigation.guard}
-        onCreate={(item) => setItems((previous) => [item, ...previous])}
-        onEdit={(id, changes) => setItems((previous) => previous.map((item) => item.id === id ? { ...item, ...changes } : item))}
-        onDelete={(id) => setItems((previous) => previous.filter((item) => item.id !== id))}
-        onChange={(item) => setItems((previous) => previous.map((current) => current.id === item.id ? item : current))}
-        onSource={() => setShowSource((previous) => !previous)}
-      />
+      <div ref={container} className="max-h-[26rem] overflow-auto">
+        {excerpt ? (
+          <>
+            <div className="sticky top-0 bg-background pb-2">
+              <SourceReturnButton origin="action-items" onClick={() => setExcerpt(null)} />
+            </div>
+            <p className="text-sm">{excerpt.text}</p>
+          </>
+        ) : (
+          <ActionItems
+            items={items}
+            people={people}
+            initialView={restoredView}
+            sourceFor={(id) => {
+              const line = editingSegments.find((segment) => segment.id === id);
+              const speaker = people.find((person) => person.id === line?.speakerId);
+              return line && speaker ? { ...line, speaker } : undefined;
+            }}
+            meetingId="gallery"
+            participantIds={people.slice(0, 2).map((person) => person.id)}
+            editor={editor}
+            setEditor={setEditor}
+            guard={navigation.guard}
+            onCreate={(item) => setItems((previous) => [item, ...previous])}
+            onEdit={(id, changes) => setItems((previous) => previous.map((item) => item.id === id ? { ...item, ...changes } : item))}
+            onDelete={(id) => setItems((previous) => previous.filter((item) => item.id !== id))}
+            onChange={(item) => setItems((previous) => previous.map((current) => current.id === item.id ? item : current))}
+            onSource={(id, position) => {
+              const line = editingSegments.find((segment) => segment.id === id);
+              if (!line || !container.current) return;
+              const readingPosition = captureSourcePosition(container.current, position);
+              navigation.guard(() => {
+                origin.current = readingPosition;
+                setRestoredView(position.view);
+                setExcerpt(line);
+              });
+            }}
+          />
+        )}
+      </div>
       <DiscardChangesDialog
         description="Your changes to this action item will not be saved."
         open={navigation.confirming}
         cancel={navigation.cancel}
         discard={navigation.discard}
       />
-      {showSource && <p className="mt-3 text-sm text-muted-foreground">Share the prototype with reviewers before the walkthrough.</p>}
     </>
   );
 }
@@ -107,7 +152,7 @@ const documentSample = `# Design review
 
 Keep the **prototype** ready for *keyboard review*. ~~Export to slides~~ was deferred.
 
-- Verify navigation. [Review excerpt](#transcript-gallery-review)
+- Verify navigation [Review excerpt](#transcript-gallery-review).
 - Check the [accessibility guide](https://www.w3.org/WAI/).
 
 ### Follow-up
@@ -115,8 +160,26 @@ Keep the **prototype** ready for *keyboard review*. ~~Export to slides~~ was def
 1. Collect feedback.
 2. Confirm the next walkthrough.`;
 
+const galleryReferenceContext = {
+  scope: "gallery:summary-document",
+  timestamp: (href: string) => href === "#transcript-gallery-review" ? 15 : undefined,
+};
+
 function exampleReference(reference: DocumentReference) {
-  return <>{reference.label} <span className="rounded-sm bg-muted px-1.5 text-xs tabular-nums">0:15</span></>;
+  return (
+    <>
+      {reference.label}{" "}
+      <SourceCitation
+        label={reference.label}
+        source={{
+          startSeconds: 15,
+          speaker: people[0],
+          text: "The walkthrough should include finding the decision and checking what was said.",
+        }}
+        onNavigate={() => document.getElementById("gallery-summary-citation-excerpt")?.focus()}
+      />
+    </>
+  );
 }
 
 export function SummaryDocumentExample() {
@@ -137,7 +200,7 @@ export function SummaryDocumentExample() {
       {editing ? (
         <DocumentEditor
           initial={document}
-          renderReference={exampleReference}
+          citationContext={galleryReferenceContext}
           onDirtyChange={setDirty}
           onCancel={() => navigation.guard(() => {})}
           onSave={(value) => {
@@ -154,6 +217,9 @@ export function SummaryDocumentExample() {
             </IconActionButton>
           </div>
           <DocumentContent document={document} renderReference={exampleReference} />
+          <p id="gallery-summary-citation-excerpt" tabIndex={-1} className="sr-only focus:not-sr-only">
+            The walkthrough should include finding the decision and checking what was said.
+          </p>
         </div>
       )}
       <DiscardChangesDialog
@@ -200,12 +266,12 @@ export function SourceCitationExample() {
   const [selected, setSelected] = useState(editingSegments[1].id);
   const [excerpt, setExcerpt] = useState<TranscriptSegment | null>(null);
   const container = useRef<HTMLDivElement>(null);
-  const origin = useRef<CitationReadingPosition | null>(null);
+  const origin = useRef<SourceReadingPosition | null>(null);
   const blockId = "gallery-source-summary";
 
   useLayoutEffect(() => {
     if (excerpt || !origin.current || !container.current) return;
-    restoreCitationPosition(container.current, origin.current);
+    restoreSourcePosition(container.current, origin.current);
     origin.current = null;
   }, [excerpt]);
 
@@ -214,7 +280,7 @@ export function SourceCitationExample() {
       {excerpt ? (
         <>
           <div className="sticky top-0 bg-background pb-2">
-            <BackToSummaryButton onClick={() => setExcerpt(null)} />
+            <SourceReturnButton origin="summary" onClick={() => setExcerpt(null)} />
           </div>
           <p className="text-sm">{excerpt.text}</p>
         </>
@@ -233,7 +299,8 @@ export function SourceCitationExample() {
                 active={line.id === selected}
                 onNavigate={() => {
                   if (!container.current) return;
-                  origin.current = captureCitationPosition(container.current, {
+                  origin.current = captureSourcePosition(container.current, {
+                    type: "summary",
                     citationId: line.id,
                     blockId,
                   });
@@ -558,6 +625,311 @@ export function TabExample() {
           </p>
         )}
       />
+      <p className="mt-4 text-xs text-muted-foreground">
+        Use the arrow keys to focus a tab, then Enter or Space to select it. The dotted label underline marks keyboard focus.
+      </p>
+    </div>
+  );
+}
+
+const exampleHealth: MeetingHealth = {
+  scores: [4, 4.5, 3.5],
+  assessment: "The team agreed on the pilot scope and will confirm its release criteria at the next review.",
+};
+const exampleMetricAnalysis: MetricAnalysis = [
+  "The review produced a clear scope and assigned follow-up owners.",
+  "Participants agreed on the pilot audience and review sequence.",
+  "The release criteria need confirmation at the next review.",
+];
+
+function runGalleryReport(
+  report: ConsultantReport,
+  setReports: (update: (reports: ConsultantReport[]) => ConsultantReport[]) => void,
+  onComplete?: (outcome: ConsultantReportOutcome) => void,
+  fail = false,
+) {
+  const consultant = consultants.find((item) => item.id === report.consultantId);
+  if (!consultant) return false;
+  const id = crypto.randomUUID();
+  const pending = startConsultantReportAttempt(report, id);
+  runConsultantReportAttempt(id, () => setReports((previous) =>
+    previous.some((item) => item.id === report.id)
+      ? previous.map((item) => item.id === report.id ? pending : item)
+      : [pending, ...previous],
+  ), () => fail ? { status: "failed", generationError: "generation" } : buildDemoConsultantReport({
+    meetingTitle: "Pilot planning", consultantId: consultant.id, consultantRole: consultant.role, assessment: exampleHealth.assessment,
+  }), (outcome) => {
+    setReports((previous) => previous.map((item) => item.id === report.id ? settleConsultantReport(item, id, outcome) : item));
+    onComplete?.(outcome);
+  });
+  return true;
+}
+
+export function InsightsExample() {
+  const [reports, setReports] = useState<ConsultantReport[]>([]);
+  return (
+    <Insights
+      meetingId="gallery-insights"
+      health={exampleHealth}
+      healthStatus="ready"
+      metricAnalysis={exampleMetricAnalysis}
+      reports={reports}
+      onGenerateReport={(meetingId, consultantId) => runGalleryReport({
+        id: crypto.randomUUID(), meetingId, consultantId, content: "", createdAt: new Date().toISOString(),
+      }, setReports)}
+      onRetryReport={(id) => {
+        const report = reports.find((item) => item.id === id);
+        if (report) runGalleryReport(report, setReports);
+      }}
+      onRenameReport={(id, customTitle) => setReports(previous => previous.map(report =>
+        report.id === id ? { ...report, customTitle } : report,
+      ))}
+      onDeleteReport={(id) => setReports(previous => previous.filter(report => report.id !== id))}
+      onAction={() => {}}
+      onSource={() => {}}
+    />
+  );
+}
+
+const galleryReports: ConsultantReport[] = [
+  {
+    id: "gallery-report-1", meetingId: "gallery-report-list", consultantId: "lisa", createdAt: "2026-12-08T06:15:00Z",
+    title: "Pilot release risks, dependency ownership, and criteria for reviewing feedback with the design and delivery teams",
+    content: "## Recommendations\nConfirm ownership before inviting the pilot cohort.",
+  },
+  {
+    id: "gallery-report-2", meetingId: "gallery-report-list", consultantId: "wayne", createdAt: "2025-12-08T05:00:00Z",
+    content: "## Key Findings\nThe review resolved the navigation proposal and assigned follow-up.",
+  },
+];
+
+export function ConsultantReportDetailExample() {
+  const [narrow, setNarrow] = useState(false);
+  const [open, setOpen] = useState(true);
+  const [customTitle, setCustomTitle] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const example = galleryReports[0];
+  const document = "# " + example.title + "\n\n## Findings\nThe team agreed to **verify the rollout criteria** with the *pilot cohort*.\n\n" +
+    "| Decision | Owner | Evidence | Follow-up |\n| --- | --- | --- | --- |\n| Pilot scope | Design | Research feedback | Confirm cohort |\n\n" +
+    ["Priorities", "Trade-offs", "Dependencies", "Follow-up"].map(topic =>
+      "## " + topic + "\nReview the findings with the people responsible for the pilot.\n\n" +
+      "1. Confirm the decision.\n   - Record the evidence.\n2. Assign a follow-up owner.").join("\n\n");
+  return (
+    <div className="space-y-4">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={narrow} onChange={event => setNarrow(event.target.checked)} />
+        Narrow preview
+      </label>
+      <div className={narrow ? "max-w-[320px]" : "w-full"}>
+        {open ? <ConsultantReportDetail
+          report={{ ...example, customTitle, content: document }}
+          onBack={() => setOpen(false)}
+          onRename={setCustomTitle}
+          onDelete={() => setOpen(false)}
+          onSource={() => {}}
+          onAction={() => {}}
+          notify={setFeedback}
+        /> : <Button size="compact" variant="outline" onClick={() => setOpen(true)}>Open sample report</Button>}
+      </div>
+      <p role="status" className="text-sm text-muted-foreground">{feedback}</p>
+    </div>
+  );
+}
+
+export function ConsultantReportsExample() {
+  const [reports, setReports] = useState(galleryReports);
+  const [openReport, setOpenReport] = useState<string>();
+  return (
+    <ConsultantReports
+      reports={meetingReports({ reports })}
+      openReport={openReport}
+      onOpenReport={setOpenReport}
+      onNewReport={() => {
+        const report = { ...galleryReports[0], id: crypto.randomUUID(), title: "Pilot follow-up", createdAt: new Date().toISOString() };
+        setReports(previous => [report, ...previous]);
+      }}
+      onRename={(id, customTitle) => setReports(previous => previous.map(report =>
+        report.id === id ? { ...report, customTitle } : report,
+      ))}
+      onDelete={(id) => setReports(previous => previous.filter(report => report.id !== id))}
+      renderReport={(report) => <MeetingDocument content={report.content} />}
+    />
+  );
+}
+
+const generationPreviews: ConsultantReport[] = [
+  { ...galleryReports[0], id: "gallery-generation-pending", content: "", title: undefined, status: "generating" },
+  { ...galleryReports[1], id: "gallery-generation-failed", content: "", status: "failed", generationError: "generation" },
+  { ...galleryReports[0], id: "gallery-generation-ready" },
+];
+
+export function ConsultantReportGenerationExample() {
+  const [reports, setReports] = useState(generationPreviews);
+  const [openReport, setOpenReport] = useState<string>();
+  const [fail, setFail] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [sampleCount, setSampleCount] = useState(3);
+  function selectSampleCount(count: number) {
+    setSampleCount(count);
+    setOpenReport(undefined);
+    setFeedback("");
+    setReports(Array.from({ length: count }, (_, index) => ({
+      ...generationPreviews[index % generationPreviews.length],
+      id: "gallery-report-sample-" + index,
+      createdAt: new Date(Date.UTC(2026, 11, 8, 12, -index)).toISOString(),
+    })));
+  }
+  function run(report: ConsultantReport) {
+    runGalleryReport(report, setReports, (outcome) => setFeedback(
+      outcome.status === "ready" ? "Consultant report is ready" : "Couldn't generate consultant report",
+    ), fail);
+  }
+  return (
+    <div className="space-y-4">
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        Sample report count
+        <select className="h-8 rounded-md border bg-background px-2" value={sampleCount}
+          onChange={(event) => selectSampleCount(Number(event.target.value))}>
+          {[0, 1, 2, 3, 4, 10, 20].map(count => <option key={count} value={count}>{count}</option>)}
+        </select>
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={fail} onChange={(event) => setFail(event.target.checked)} />
+        Simulate failure in this preview
+      </label>
+      <ConsultantReports
+        reports={meetingReports({ reports })}
+        openReport={openReport}
+        onOpenReport={setOpenReport}
+        onNewReport={() => run({
+          id: crypto.randomUUID(), meetingId: "gallery-report-list", consultantId: "yan",
+          content: "", createdAt: new Date().toISOString(),
+        })}
+        onRetry={(id) => {
+          const report = reports.find((item) => item.id === id);
+          if (report) run(report);
+        }}
+        onRename={(id, customTitle) => setReports(previous => previous.map(report =>
+          report.id === id ? { ...report, customTitle } : report,
+        ))}
+        onDelete={(id) => setReports(previous => previous.filter(report => report.id !== id))}
+        renderReport={(report) => <MeetingDocument content={report.content} />}
+      />
+      <p role="status" className="text-sm text-muted-foreground">{feedback}</p>
+    </div>
+  );
+}
+
+export function ConsultantSelectorExample() {
+  const [selected, setSelected] = useState("lisa");
+  const [preview, setPreview] = useState<{ narrow: boolean; trigger: HTMLButtonElement }>();
+  const [confirmed, setConfirmed] = useState<string>();
+  return (
+    <div className="space-y-4">
+      <ConsultantOptionGroup
+        aria-label="Consultant card states"
+        value={selected}
+        onValueChange={setSelected}
+        className="grid gap-2 sm:grid-cols-2"
+      >
+        {consultants.slice(0, 2).map((consultant) => (
+          <ConsultantOptionCard key={consultant.id} consultant={consultant} />
+        ))}
+      </ConsultantOptionGroup>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="compact" variant="outline"
+          onClick={(event) => setPreview({ narrow: false, trigger: event.currentTarget })}>
+          Open selector
+        </Button>
+        <Button size="compact" variant="outline"
+          onClick={(event) => setPreview({ narrow: true, trigger: event.currentTarget })}>
+          Open narrow preview
+        </Button>
+        {confirmed && <p role="status" className="text-xs text-muted-foreground">{confirmed} selected for the preview.</p>}
+      </div>
+      {preview && (
+        <ConsultantSelector
+          narrow={preview.narrow}
+          onClose={() => setPreview(undefined)}
+          onRestoreFocus={() => preview.trigger.focus({ preventScroll: true })}
+          onGenerate={(id) => {
+            const consultant = consultants.find((item) => item.id === id);
+            if (!consultant) return false;
+            setConfirmed(consultant.name);
+            return true;
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function NarrowMeetingHealthExample() {
+  return (
+    <div className="max-w-sm">
+      <MeetingHealthOverview health={exampleHealth} metricAnalysis={exampleMetricAnalysis} />
+    </div>
+  );
+}
+
+const healthPreviews = ["ready", "pending", "generating", "unavailable", "failed"] as const;
+
+export function MeetingHealthStatesExample() {
+  const [status, setStatus] = useState<MeetingHealthStatus>("pending");
+  const [running, setRunning] = useState(false);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setTimeout(() => {
+      setStatus("ready");
+      setRunning(false);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [running]);
+
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label="Meeting health state previews" className="flex flex-wrap gap-2">
+        {healthPreviews.map((preview) => (
+          <Button key={preview} type="button" size="compact" variant={status === preview ? "secondary" : "outline"}
+            aria-pressed={status === preview} className="capitalize"
+            onClick={() => {
+              setRunning(false);
+              setStatus(preview);
+            }}
+          >
+            {preview}
+          </Button>
+        ))}
+      </div>
+      <MeetingHealthState status={status} health={exampleHealth} metricAnalysis={exampleMetricAnalysis}
+        onGenerate={() => {
+          setStatus("generating");
+          setRunning(true);
+        }}
+      />
+    </div>
+  );
+}
+
+export function ConsultantAvatarExample() {
+  return (
+    <div className="space-y-5">
+      <ul className="flex flex-wrap gap-4">
+        {consultants.map((consultant) => (
+          <li key={consultant.id} className="flex items-center gap-2 text-sm">
+            <ConsultantAvatar consultantId={consultant.id} />
+            {consultant.name}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-end gap-4" aria-label="Consultant avatar sizes">
+        {([20, 24, 32, 40, 48] as const).map((size) => (
+          <div key={size} className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
+            <ConsultantAvatar consultantId="lisa" size={size} />
+            {size}px
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

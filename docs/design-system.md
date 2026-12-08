@@ -55,7 +55,93 @@ The Summary toolbar places Refine summary and Clarify on the left with an 8px ga
 
 [DocumentEditor](../src/components/shared/document-editor/document-editor.tsx) replaces the Summary toolbar with Editing summary, Cancel and Save changes during inline editing. It shares typography with [DocumentContent](../src/components/shared/document-editor/document-content.tsx), including heading sizes, body line height, the 800px width and list indentation. The editing surface uses the same background and scroll container as reading.
 
-Tiptap manages text editing, list commands and undo/redo. The saved value remains Markdown. Transcript references and action links are protected inline nodes with their original Markdown and destination intact. A document with unsupported Markdown (such as tables or raw HTML) remains readable through the existing renderer. The editor validates the Markdown round trip before opening and again before saving. The gallery example edits an independent document.
+Tiptap manages text editing, list commands and undo/redo. The saved value remains Markdown. Transcript references and action links use atomic inline nodes that preserve the original Markdown and destination. A document with unsupported Markdown (such as tables or raw HTML) remains readable through the existing renderer. The editor validates the Markdown round trip before opening and again before saving. The gallery example edits an independent document.
+
+### Underline tabs
+
+[RadixTabs](../src/components/meetings/detail/tabs.tsx) provides the primary Meeting Detail tabs and retains a compact variant. The [gallery example](../src/components/design-system/examples.tsx) uses the primary variant.
+
+| State | Primary Meeting Detail tab |
+| --- | --- |
+| Default | Muted Foreground on a transparent background. The transparent 2px bottom border reserves indicator space. |
+| Hover | Foreground text on the same transparent background. |
+| Active | Medium Foreground text and the 2px bottom indicator using `--assistant-accent`, the existing Lime token. |
+| Focus-visible | A dotted underline under the label marks keyboard focus. It can appear on a different tab from the active indicator. The dotted underline leaves the bottom indicator visible and takes up no layout space. Keep the forced-colors outline fallback. |
+
+Arrow keys move focus. Enter or Space selects the focused tab. Pointer activation displays the active indicator alone, even when the browser treats the resulting focus as focus-visible. Programmatic source navigation selects the destination tab and restores focus to the target content with `preventScroll` before or during the existing scroll restoration. Preserve that content focus, the return highlight, and the bottom indicator. The compact variant retains its existing focus treatment. Meeting Detail currently has no disabled tabs.
+
+### Meeting insights
+
+The Meeting Detail Insights tab stacks Meeting Health and Consultant Reports in the existing document container. Separate them with the shared Separator and 32px spacing. Use 18px semibold section headings. About meeting health opens a shared Popover with the three definitions and the AI assessment context.
+
+The Meeting Detail document viewport owns vertical scrolling. Both Insights sections and the reports list grow in normal flow, including when a row changes generation state or a report opens. Let long titles and metadata wrap within the available width. The final row should fit fully above the document's standard bottom padding. Keep visually hidden date and count labels positioned relative to their visible text so they cannot extend the document scroll range.
+
+For layout regressions, verify 0, 1, 2, 4, 10, and 20 reports with ready and mixed states. Check the last row and its controls in both themes, at narrow widths, and with the AI panel open. Preserve intentional clipping and independent scrolling for bounded controls and dialogs.
+
+#### Health visualization
+
+[MeetingHealthOverview](../src/components/meetings/detail/meeting-health.tsx) uses a Card surface, a 1px Border, 12px corners, and 24px padding. At 40rem of available inner container width, use a 36/64 split with a 24px gap and a vertically centered chart. At smaller widths, stack the chart above the metric items. Keep the analysis inside the card with its score. Meetings with only an overall assessment show it below the metric items inside the card.
+
+The square radar uses a linear 0–5 scale and five neutral grid lines, with ROI at the top, CQ at the bottom right, and DQ at the bottom left. Use dashed axes, the existing Lime accent for the profile and points, and a Primary fill at approximately 12% in light mode and 18% in dark mode. Point and metric focus or hover share a temporary highlight. The chart tooltip shows the full metric name and score. Focus indicators remain visible and the chart geometry stays fixed.
+
+Use a 14px medium metric title, a 20px tabular score, a 12px Muted denominator, and complete 14px analysis at 1.6 line height. Use a 4px static meter with a Muted track in light mode and Border in dark mode. The uniform Lime fill is score ÷ 5. The chart, meter, and visible score use the same source value. Unavailable values omit the point and meter. The gallery shows the wide and narrow layouts and supports both themes through its Appearance control.
+
+#### AI-generated content states
+
+Meeting Health prefers an existing displayable result. Pending appears when a meeting has a non-blank transcript and no displayable result. Unavailable uses a compact Empty section without an action. Failed uses the same card surface with an alert message and a compact Try again button. Retry follows the same generation path as Generate analysis.
+
+Generating uses the same responsive grid, unfilled radar and labeled rows with score, meter, and text skeletons. Announce the loading state through a status message and stop the skeleton pulse and spinner animation under reduced motion. Keep other tabs and the Consultant Reports section usable.
+
+The demo uses a fixed fixture only after a user requests analysis. Request and error state are keyed by meeting ID for the current browser session. A request continues when the user changes tabs or opens a different meeting. Completion saves to the original meeting only if its transcript revision still matches and a displayable result has not appeared. Saved results survive a refresh. In-progress and failed states are session-only. The gallery has interactive previews of all five states using independent local data.
+
+#### Consultant report list and management
+
+Use the shared Empty pattern on a Muted surface with Choose a consultant when the list is empty. With reports, show the muted 12px count and a compact Primary New report button with a 16px Plus. Reports list newest first by creation time.
+
+[ConsultantReportRow](../src/components/meetings/detail/consultant-report-row.tsx) uses a 40px ConsultantAvatar, 12px padding, 8px corners, and a Muted hover surface. Keep an 8px gap between borderless rows. The main button opens the selected Ready report by ID. The separate 32px Ghost menu trigger opens Rename and Delete report. Titles and metadata wrap without shrinking the avatar or menu. Display creation time in the local timezone, adding the year for reports from another year. Expose the full date and time to assistive technology and on hover.
+
+Choose the custom title, generated title, leading document H1, consultant-role title, or Consultant report in that order. Rename writes only the custom title. Delete requires confirmation and targets the selected report ID. The existing persistence path saves both actions and leaves the report in place if deletion fails. Older reports keep their content, reference links, creation time, and existing IDs. The gallery includes a long title and independent examples for multiple reports and an empty list.
+
+#### In-context consultant report
+
+[ConsultantReportDetail](../src/components/meetings/detail/consultant-report-detail.tsx) replaces the Insights overview while the meeting workspace stays mounted. The sticky reading toolbar uses a 32px Neutral Soft Back to insights button and 32px Ghost Copy and More actions. Reuse the report list's menu and management dialogs.
+
+Use a 48px ConsultantAvatar next to a 14px semibold name and 12px muted role. The wrapping 24px semibold title follows the same resolution as the list. Format generation time in the viewer's local timezone. Use the shared Summary document renderer and typography, with locally scrollable wide tables in read-only reports. Omit a leading H1 only when its visible title exactly repeats the report title. Copy the title and full document with readable timestamps for source links. Use a 12px muted notice after the document.
+
+The meeting document viewport owns vertical scrolling. Keep the saved overview offset and the originating report ID for return, using nearby report IDs or the list heading after deletion. Restore focus without scrolling and adjust the viewport only as needed to reveal the anchor. The Gallery provides long content, a long title, a table, the toolbar, and a narrow preview with independent data.
+
+#### Non-blocking consultant report generation
+
+Accepting a request adds a Generating row immediately. It uses the existing 40px avatar and row spacing, a Muted surface, two skeleton lines and a spinner. Animation stops with reduced motion. New report and other meeting tools stay available. Ready restores the standard disclosure and management actions without opening the report or moving focus.
+
+Use the report's analysis topic as its generated title, such as Cost Assumptions and Budget Implications. The demo pairs each topic with a matching recommendation. Let the existing title priority select the user's custom title first and the role-based fallback when a generated title and document heading are unavailable. Apply the rule to new results and keep saved historical titles as written.
+
+Failed reports stay in the list. Show a Destructive text label, an Outline Retry action and Delete report in the menu. Retry keeps the report ID, consultant and creation time and starts a distinct attempt. All three states count toward the section total and sort by creation time.
+
+The existing demo fixture runs in the browser. Results match the original meeting, report and attempt before saving. Browser locks identify live attempts across open tabs where available. Reopening an interrupted local attempt marks it Failed for manual retry. Completion uses the shared toast, and the row remains the primary status indicator. The gallery provides selectable sample list sizes, mixed states, and deterministic success and failure previews using independent example data.
+
+#### Consultant selection
+
+[ConsultantSelector](../src/components/meetings/detail/consultant-selector.tsx) opens from New report and Choose a consultant. It uses the shared Dialog, Radix RadioGroup, ConsultantAvatar, and compact buttons. The dialog is 760px wide where space permits and capped at 85dvh. Only the directory scrolls. Keep the title, close control, and footer outside the scrolling region. Escape, Close, and Cancel dismiss the dialog. Restore focus to the trigger, or the reports heading if the trigger is unavailable during generation.
+
+Group the current registry by expertise, using two columns at 30rem of directory content width and one column below that. The grouping is presentation metadata. Use the registry name, professional role and capability description, and the existing 40px avatar. Use Muted Foreground for capability descriptions. Cards use 12px padding, a 1px Border, and 8px corners. Muted marks hover. Lime Soft, the Primary border, and a circular check mark selection. A separate focus-visible outline keeps selected and keyboard-focused states distinct.
+
+Each open begins with an empty selection. Arrow keys move through and select radio cards. The footer shows the current choice and enables Generate report after selection. Confirm against the active meeting and registered consultant before using the existing mock generation path. Keep the dialog and selection if generation cannot start. The gallery offers default and selected cards, desktop and narrow previews, and local confirmation feedback.
+
+#### Consultant avatars
+
+[ConsultantAvatar](../src/components/meetings/consultant-avatar.tsx) uses the shared Avatar primitive for consultant identity in the selector, report list and expanded report, and generation status. Use circular crops at 20, 24, 32, 40, or 48px with centered cover fit. Stable consultant IDs map to optimized 256 × 256 WebP files in `public/images/consultants`. Each consultant has a matching tinted initial fallback for both themes. Keep the consultant name in adjacent text and treat the image as decorative. Use PersonAvatar for meeting participants.
+
+The six photos were selected individually and downloaded using their official Download free links, then center-cropped and converted to WebP. They are available under the [Unsplash License](https://unsplash.com/license).
+
+| Consultant | Local asset | Original photo and creator |
+| --- | --- | --- |
+| Lisa | `lisa.webp` | [An abstract image of a curved orange object, ilgmyzin](https://unsplash.com/photos/an-abstract-image-of-a-curved-orange-object-K44nRIzkBZc) |
+| Wayne | `wayne.webp` | [Abstract green and yellow blurred motion background, Zoshua Colah](https://unsplash.com/photos/abstract-green-and-yellow-blurred-motion-background-lPbe1xz0oSU) |
+| Tony | `tony.webp` | [Abstract flowing red curves, Esma Melike Sezer](https://unsplash.com/photos/abstract-flowing-red-curves-1Sx_DIpBTMY) |
+| Lee | `lee.webp` | [An abstract beige background with wavy lines, Pawel Czerwinski](https://unsplash.com/photos/an-abstract-beige-background-with-wavy-lines-Y52vAByM-Sw) |
+| Yan | `yan.webp` | [Abstract blue and white organic shapes on light blue background, Irene Demetri](https://unsplash.com/photos/abstract-blue-and-white-organic-shapes-on-light-blue-background-xAh0paqWKSI) |
+| Peter | `peter.webp` | [Abstract wave with iridescent gradients, telemann](https://unsplash.com/photos/abstract-wave-with-iridescent-gradients-_A8eyO61as8) |
 
 ### Transcript controls
 
@@ -75,13 +161,27 @@ The discard AlertDialog protects unsaved changes. The save Dialog allows returni
 
 [SourceCitation](../src/components/meetings/detail/source-citation.tsx) uses a 20px inline timestamp with a 12px Clock icon, 6px horizontal padding, a 4px gap and tabular numerals. Use Muted for the default surface and Lime Soft for the active source. Multiple timestamps may appear inline. Missing sources show Source unavailable without a navigation control.
 
-The 340px preview uses the Popover surface, the shared person avatar, and the latest saved transcript excerpt. It opens after 300ms on hover, closes after 150ms on pointer exit, and opens on keyboard focus. Summary citations position the shared player without starting playback. The temporary Neutral Soft Back to summary action stays visible in the local Transcript toolbar. Both it and the Summary tab return to the original citation or its paragraph, using the saved scroll position as a fallback. The paragraph receives a 1.5-second tint, with no fade when reduced motion is enabled. The return restores transcript filters.
+The 340px preview uses the Popover surface, the shared person avatar, and the latest saved transcript excerpt. It opens after 300ms on hover, closes after 150ms on pointer exit, and opens on keyboard focus.
+
+#### Shared source navigation
+
+Summary and Action Items citations resolve a transcript segment by ID, reveal it if a transcript filter hides it, and position the shared player at its timestamp with playback paused. The temporary Neutral Soft action in the sticky Transcript toolbar reads Back to summary or Back to action items depending on the origin. Selecting the origin tab has the same effect. Ordinary Transcript visits have no return action.
+
+The meeting keeps the source target, origin anchor, scroll position, and prior transcript filters for the visit. A Summary return restores the citation or paragraph. An Action Items return restores the status filter, Completed disclosure, and scroll position, then makes the original task visible if needed. A missing anchor falls back to the saved scroll position. The original paragraph or task receives a 1.5-second tint, with no fade when reduced motion is enabled. Both directions use the existing draft guard.
+
+In the Summary editor, the same citation pill uses a neutral hover tint and a 1px inset Primary outline when selected. Clicking selects the whole node. Arrow keys move between adjacent text positions. Backspace and Delete remove the entire citation from the draft, and the editor history supports undo and redo. The timestamp remains read-only and source preview and navigation are available in reading mode. Mixed text selections support inline formatting and block or list changes while the citation keeps its source and styling. The ordinary link editor excludes selections containing a reference.
+
+Copy and cut include a readable timestamp in plain text. Rich-text paste preserves the original source when the clipboard token can be resolved in the same running tab and the same meeting still contains the segment. Cross-meeting paste, plain-text paste, or paste after reloading the tab keeps the readable timestamp. Unavailable sources paste as `[Source unavailable]`. The gallery demonstrates both reading and editing states with separate sample data.
+
+#### Citation placement and punctuation
+
+Place a sentence-ending citation after the prose punctuation, with an inline space between the sentence and the citation. For multiple sources, keep the citations in their original order after the same punctuation. The Summary Markdown adapter normalizes unambiguous legacy placements in both reading and editing modes, including Latin and Chinese periods, question marks, and exclamation marks. Keep mid-sentence references where they appear. Backspace and Delete remove the citation and its redundant separator in one undoable edit while keeping the prose punctuation.
 
 ### Meeting action items
 
 Use a compact 180px progress group and an inline All, Open and Completed filter, with counts from the meeting's task records. The progress track is 4px tall. The All filter places open items first and keeps the completed group collapsed by default. Direct links to completed items expand the group.
 
-[ActionItemRow](../src/components/meetings/detail/action-item-row.tsx) uses an accessible circular 24px completion control, a 14px medium title and wrapping 12px metadata. Rows have 12px vertical padding, 8px spacing and no dividers. The assignee uses the shared 20px person avatar. Due dates use the local calendar day, Warning for Today and Destructive for overdue open items. A completed item strikes through its title and retains its metadata. Show View source in the metadata when the linked segment exists.
+[ActionItemRow](../src/components/meetings/detail/action-item-row.tsx) uses an accessible circular 24px completion control, a 14px medium title and wrapping 12px metadata. Rows have 12px vertical padding, 8px spacing and no dividers. Metadata places the assignee first, due date second, and shared timestamp citations last. The assignee uses the shared 20px person avatar. The citation preview resolves the speaker from the transcript separately from the task assignee. Due dates use the local calendar day, Warning for Today and Destructive for overdue open items. A completed item strikes through its title and retains its metadata and available citations. Show citations only for linked segments that can be resolved.
 
 [ActionItemEditor](../src/components/meetings/detail/action-item-editor.tsx) is shared by create and edit. Use one muted inline form at a time. The title and auto-resizing description share a single bordered Background surface. Below it, 32px content-width assignee and date controls sit opposite Cancel and Save, with 8px gaps and responsive wrapping. The row menu contains Edit and Delete, and deletion uses an AlertDialog. The assignee popover lists meeting participants before other workspace people. The due date popover uses a local date input and Today, Tomorrow and Next week shortcuts. Next week selects the next Monday. Draft changes use the shared discard confirmation. New tasks have no transcript source until an existing workflow supplies one.
 
@@ -101,3 +201,9 @@ The Summary editing toolbar stays pinned in the document scroll container. Selec
 Resolve shortcuts in this order: active dialogs, menus and popovers; the focused editor or form field; page-level handlers; global handlers. Global handlers run in the bubble phase and use the shared context guard before acting. Leave consumed events, composition input, and focused editable controls to their local handler.
 
 In the Summary editor, Mod+B and Mod+I format text, Mod+Shift+S toggles strikethrough, Mod+K opens the ordinary link editor, and Mod+S saves a valid draft. Outside local contexts, Mod+B toggles the sidebar and Mod+K opens workspace search. Mod uses Command on macOS and Control on Windows. Use Alt+F10 to focus the floating toolbar and Escape to dismiss it.
+
+## Approved design baseline and regression prevention
+
+Use the approved layouts, shared components, tokens, and gallery examples as the baseline. Review them before changing a feature that consumes a shared component. Keep business state separate from visual states, including active, selected, hover, focus, and disabled. An approved styling change belongs in the shared component, its gallery example, and this document.
+
+Verify applicable states in light and dark themes and at responsive widths. Recheck keyboard and pointer interaction, content focus restoration, and any existing source navigation. The Meeting Detail regressions run against a local dev server with Playwright available to Node. Set `QINGZHOU_BROWSER_TEST_PASSWORD` to the local workspace password, then run `node` with a `tests/*.browser.mjs` script. Set `QINGZHOU_BROWSER_TEST_URL` to override the default local URL.

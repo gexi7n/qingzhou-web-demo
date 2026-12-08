@@ -189,29 +189,23 @@ export function defaultMeetingDetail(meeting: Meeting): MeetingDetailRecord {
     speakers,
     transcript,
     actions,
-    health: available
+    health: available && (design || roadmap)
       ? {
-          scores: design
-            ? designScores
-            : roadmap
-              ? [3.9, 3.2, 3.5]
-              : [3.5, 3.7, 3.3],
+          scores: design ? designScores : [3.9, 3.2, 3.5],
           assessment: design
             ? designAssessment
-            : roadmap
-              ? "The rollout sequence is clear. Define the outstanding dependency and confirm the pilot cohort before sharing dates."
-              : "The discussion recorded a concrete outcome. Confirm ownership and deadlines at the next check-in.",
+            : "The rollout sequence is clear. Define the outstanding dependency and confirm the pilot cohort before sharing dates.",
         }
       : undefined,
-    report: design
-      ? {
+    reports: design
+      ? [{
           id: "report-" + meeting.id,
           meetingId: meeting.id,
           consultantId: "wayne",
           createdAt: meeting.start,
           content: designReport,
-        }
-      : undefined,
+        }]
+      : [],
     clarifications: !clarify
       ? []
       : design

@@ -10,6 +10,8 @@ const loadCompiled = createRequire(import.meta.url);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "qingzhou-model-"));
 for (const name of [
   "lib/workspace-model",
+  "lib/consultant-reports",
+  "lib/meeting-health",
   "lib/meeting-detail",
   "lib/activity",
   "lib/dates",
@@ -45,6 +47,10 @@ const { createWorkspace } = loadCompiled(path.join(root, "data/demo"));
 const { defaultMeetingDetail } = loadCompiled(
   path.join(root, "data/meeting-detail"),
 );
+const { appendConsultantReport, consultantReportStatus, consultantReportTitle, meetingReports, removeConsultantReport, renameConsultantReport, replaceConsultantReport, settleConsultantReport, startConsultantReportAttempt, updateConsultantReport } = loadCompiled(
+  path.join(root, "lib/consultant-reports"),
+);
+const { meetingHealthStatus } = loadCompiled(path.join(root, "lib/meeting-health"));
 const { saveTranscript, summaryPreview, segmentAt } = loadCompiled(
   path.join(root, "lib/meeting-detail"),
 );
@@ -172,7 +178,7 @@ test("design review summary and consultant report link to the same tasks and tra
       ),
     );
   }
-  for (const document of [detail.summaryDocument, detail.report.content]) {
+  for (const document of [detail.summaryDocument, detail.reports[0].content]) {
     const links = [...document.matchAll(/\]\(#(action|transcript)-([^)]+)\)/g)];
     assert(links.some(([, type]) => type === "transcript"));
     assert(links.some(([, type]) => type === "action"));
@@ -242,4 +248,91 @@ test("transcript-only saves preserve the summary and regeneration tracks the new
   assert.equal(detail.transcript.length, 0);
   assert.equal(segmentAt(regenerated.transcript, 15), segment.id);
   assert.equal(segmentAt(regenerated.transcript, 30), undefined);
+});
+
+test("workspace migration preserves a legacy consultant report and respects an explicit collection", () => {
+  const demo = createDemo();
+  const saved = demo.meetings.find((meeting) => meeting.id === "meeting-1");
+  const { reports, ...detail } = saved.detail;
+  const legacy = { ...reports[0], id: "legacy-saved-report", content: "My saved report edits" };
+  const raw = { ...demo, meetings: [{ ...saved, detail: { ...detail, report: legacy } }] };
+  const migrated = migrateWorkspace(raw, now);
+  assert.deepEqual(migrated.meetings[0].detail.reports, [legacy]);
+  assert.equal("report" in migrated.meetings[0].detail, false);
+  assert.deepEqual(migrateWorkspace(migrated, now).meetings[0].detail.reports, [legacy]);
+  raw.meetings[0].detail.reports = [];
+  assert.deepEqual(migrateWorkspace(raw, now).meetings[0].detail.reports, []);
+});
+
+test("consultant reports append, sort, update and delete independently by report ID", () => {
+  const demo = createDemo();
+  const report = demo.meetings.find((meeting) => meeting.id === "meeting-1").detail.reports[0];
+  const other = demo.meetings.find((meeting) => meeting.id !== report.meetingId);
+  const anotherMeeting = other.detail ?? defaultMeetingDetail(other);
+  const original = demo.meetings.find((meeting) => meeting.id === report.meetingId).detail;
+  const older = { ...report, id: "early-report", createdAt: "2020-01-01T00:00:00Z" };
+  const newer = { ...report, id: "recent-report", createdAt: "2090-01-01T00:00:00Z" };
+  const withReports = appendConsultantReport(appendConsultantReport(original, newer), older);
+  assert.deepEqual(meetingReports(withReports), [newer, report, older]);
+  assert.deepEqual(meetingReports(original), [report]);
+  assert.deepEqual(meetingReports(anotherMeeting), []);
+  assert.equal(appendConsultantReport(withReports, { ...newer, content: "retry" }), withReports);
+
+  const edited = updateConsultantReport(withReports, report.id, "Updated report");
+  assert.deepEqual(meetingReports(edited), [newer, { ...report, content: "Updated report" }, older]);
+  assert.deepEqual(meetingReports(removeConsultantReport(edited, older.id)), [newer, { ...report, content: "Updated report" }]);
+  assert.equal(removeConsultantReport(edited, "missing"), edited);
+});
+
+test("consultant report titles respect saved titles and rename only the targeted metadata", () => {
+  const original = createDemo().meetings.find((meeting) => meeting.id === "meeting-1").detail;
+  const report = original.reports[0];
+  const document = { ...report, content: "# Document title\n\n## Details" };
+  assert.equal(consultantReportTitle(report, "Meeting Efficiency"), "Meeting Efficiency Report");
+  assert.equal(consultantReportTitle(report), "Consultant report");
+  assert.equal(consultantReportTitle(document, "Meeting Efficiency"), "Document title");
+  assert.equal(consultantReportTitle({ ...document, title: "Generated title" }), "Generated title");
+  assert.equal(consultantReportTitle({ ...document, title: "Generated title", customTitle: "Saved title" }), "Saved title");
+  assert.equal(consultantReportTitle({ ...document, title: " ", customTitle: "" }), "Document title");
+
+  const other = { ...report, id: "same-consultant", createdAt: "2090-01-01T00:00:00Z" };
+  const detail = appendConsultantReport(original, other);
+  assert.equal(renameConsultantReport(detail, report.id, "   "), detail);
+  const renamed = renameConsultantReport(detail, report.id, "  Review findings  ");
+  assert.deepEqual(meetingReports(renamed), [other, { ...report, customTitle: "Review findings" }]);
+  assert.deepEqual(meetingReports(detail), [other, report]);
+});
+
+test("only the active report attempt can settle and deleted reports stay deleted", () => {
+  const meeting = createDemo().meetings.find((item) => item.id === "meeting-1");
+  const legacy = meeting.detail.reports[0];
+  assert.equal(consultantReportStatus(legacy), "ready");
+  assert.equal(consultantReportStatus({ ...legacy, content: " " }), "failed");
+  const first = startConsultantReportAttempt({ ...legacy, id: "new", content: "", customTitle: "My title" }, "first");
+  const failed = settleConsultantReport(first, "first", { status: "failed", generationError: "generation" });
+  const retry = startConsultantReportAttempt(failed, "retry");
+  const generated = { status: "ready", title: "New generated title", content: "Generated content" };
+  assert.equal(settleConsultantReport(retry, "first", generated), retry);
+  const ready = settleConsultantReport(retry, "retry", generated);
+  assert.equal(consultantReportTitle(ready), "My title");
+  assert.equal(ready.createdAt, first.createdAt);
+  assert.equal(ready.id, first.id);
+  const deleted = removeConsultantReport(appendConsultantReport(meeting.detail, retry), retry.id);
+  assert.equal(replaceConsultantReport(deleted, retry.id, () => ready), deleted);
+  assert.deepEqual(meetingReports(deleted), [legacy]);
+});
+
+test("meeting health distinguishes missing, running, failed and displayable results", () => {
+  const demo = createDemo();
+  const golden = demo.meetings.find((meeting) => meeting.id === "meeting-1");
+  const other = demo.meetings.find((meeting) => meeting.id === "meeting-3");
+  const detail = other.detail ?? defaultMeetingDetail(other);
+  assert.deepEqual(golden.detail.health.scores, [4.3, 4.5, 3.8]);
+  assert.equal(meetingHealthStatus(golden.detail, "failed"), "ready");
+  assert.equal(meetingHealthStatus(detail), "pending");
+  assert.equal(meetingHealthStatus(detail, "generating"), "generating");
+  assert.equal(meetingHealthStatus(detail, "failed"), "failed");
+  assert.equal(meetingHealthStatus({ ...detail, transcript: [] }), "unavailable");
+  assert.equal(meetingHealthStatus({ ...detail, health: { scores: [null, 7, NaN], assessment: "" } }), "pending");
+  assert.equal(meetingHealthStatus({ ...detail, health: { scores: [0, null, null], assessment: "" } }), "ready");
 });

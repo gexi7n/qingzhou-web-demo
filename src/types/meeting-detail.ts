@@ -26,14 +26,20 @@ export interface ActionItem {
 export interface MeetingHealth {
   scores: [number, number, number];
   assessment: string;
+  source?: "demo";
 }
 
 export interface ConsultantReport {
   id: string;
   meetingId: string;
   consultantId: string;
+  title?: string;
+  customTitle?: string;
   content: string;
   createdAt: string;
+  status?: "generating" | "ready" | "failed";
+  attemptId?: string;
+  generationError?: "generation" | "interrupted";
 }
 
 export interface ClarificationItem {
@@ -55,6 +61,8 @@ export interface MeetingDetailRecord {
   transcript: TranscriptSegment[];
   actions: ActionItem[];
   health?: MeetingHealth;
+  reports?: ConsultantReport[];
+  /** Legacy single-report records are migrated when the workspace is loaded. */
   report?: ConsultantReport;
   clarifications: ClarificationItem[];
 }

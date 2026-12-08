@@ -1,0 +1,149 @@
+"use client";
+
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, CalendarDays, Copy, Info } from "lucide-react";
+import { ConsultantAvatar } from "@/components/meetings/consultant-avatar";
+import { DocumentContent } from "@/components/shared/document-editor/document-content";
+import { internalReference, prepareReadingDocument } from "@/components/shared/document-editor/markdown";
+import { IconActionButton } from "@/components/shared/icon-action-button";
+import { Button } from "@/components/ui/button";
+import { consultants } from "@/data/meeting-detail";
+import { consultantReportTitle } from "@/lib/consultant-reports";
+import { timeLabel } from "@/lib/dates";
+import { formatPlayback } from "@/lib/meeting-detail";
+import type { ConsultantReport } from "@/types/meeting-detail";
+import { citationActionClass } from "./citation-return";
+import { ConsultantReportMenu, type ReportManagementAction } from "./consultant-report-row";
+import { ReportManagementDialog } from "./consultant-reports";
+import { MeetingDocument } from "./document";
+
+const subscribeToLocalTime = () => () => {};
+const browserTimeReady = () => true;
+const serverTimeReady = () => false;
+
+export function ConsultantReportDetail({
+  report, onBack, onRename, onDelete, onSource, onAction, sourceTimestamp, notify,
+}: {
+  report: ConsultantReport;
+  onBack: () => void;
+  onRename: (title: string) => void;
+  onDelete: () => void;
+  onSource: (segmentId: string) => void;
+  onAction: (actionId: string) => void;
+  sourceTimestamp?: (segmentId: string) => number | undefined;
+  notify: (message: string) => void;
+}) {
+  const consultant = consultants.find(item => item.id === report.consultantId);
+  const title = consultantReportTitle(report, consultant?.role);
+  const [management, setManagement] = useState<ReportManagementAction>();
+  const menuTrigger = useRef<HTMLButtonElement | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const localTimeReady = useSyncExternalStore(subscribeToLocalTime, browserTimeReady, serverTimeReady);
+  const date = new Date(report.createdAt);
+  const hasDate = Number.isFinite(date.getTime());
+  const parsed = useMemo(() => prepareReadingDocument(report.content), [report.content]);
+  const first = parsed?.content?.[0];
+  const duplicate = first?.type === "heading" && first.attrs?.level === 1 &&
+    first.content?.length && first.content.every(node => node.type === "text" &&
+      !node.marks?.some(mark => mark.type === "link")) &&
+    first.content.map(node => node.text).join("").trim() === title;
+  const reading = duplicate && parsed ? { ...parsed, content: parsed.content?.slice(1) } : parsed;
+
+  function referenceText(id: string) {
+    const timestamp = sourceTimestamp?.(id);
+    return timestamp === undefined ? "Source unavailable" : formatPlayback(timestamp);
+  }
+
+  async function copyReport() {
+    const lines = report.content.trimStart().split(/\r?\n/);
+    if (duplicate && /^#\s/.test(lines[0])) lines.shift();
+    else if (duplicate && /^\s*=+\s*$/.test(lines[1] ?? "")) lines.splice(0, 2);
+    const plain = title + "\n\n" + lines.join("\n").trimStart()
+      .replace(/\[([^\]]+)\]\(#(transcript|action)-([^\s)]+)\)/g, (_ref, label, type, id) =>
+        type === "transcript" ? "[" + referenceText(id) + "]" : label);
+    try {
+      if (reading && body.current && typeof ClipboardItem === "function" && navigator.clipboard?.write) {
+        const rich = body.current.cloneNode(true) as HTMLElement;
+        rich.querySelectorAll("button[data-copy-text]").forEach(button =>
+          button.replaceWith(document.createTextNode(button.getAttribute("data-copy-text") ?? "")));
+        rich.querySelectorAll("[data-summary-block]").forEach(block => block.removeAttribute("data-summary-block"));
+        const heading = document.createElement("h1");
+        heading.textContent = title;
+        rich.prepend(heading);
+        try {
+          await navigator.clipboard.write([new ClipboardItem({
+            "text/plain": new Blob([plain], { type: "text/plain" }),
+            "text/html": new Blob([rich.innerHTML], { type: "text/html" }),
+          })]);
+        } catch {
+          await navigator.clipboard.writeText(plain);
+        }
+      } else await navigator.clipboard.writeText(plain);
+      notify("Consultant report copied.");
+    } catch {
+      notify("Could not copy the consultant report. Try again.");
+    }
+  }
+
+  return (
+    <article aria-label="Consultant report detail" className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
+      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-background py-1">
+        <Button size="compact" variant="secondary" className={citationActionClass} onClick={onBack}>
+          <ArrowLeft aria-hidden /> Back to insights
+        </Button>
+        <div className="flex items-center gap-1">
+          <IconActionButton label="Copy report" onClick={copyReport}><Copy aria-hidden /></IconActionButton>
+          <ConsultantReportMenu title={title} canRename onManage={(action, trigger) => {
+            menuTrigger.current = trigger;
+            setManagement(action);
+          }} />
+        </div>
+      </div>
+      <header className="space-y-4">
+        <div className="flex items-center gap-3">
+          <ConsultantAvatar consultantId={report.consultantId} size={48} />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">{consultant?.name ?? "AI Consultant"}</p>
+            {consultant && <p className="text-xs text-muted-foreground">{consultant.role} · AI Consultant</p>}
+          </div>
+        </div>
+        <div className="space-y-2">
+          <h2 data-report-detail-title tabIndex={-1} className="text-2xl font-semibold tracking-tight">{title}</h2>
+          {localTimeReady && hasDate && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <CalendarDays aria-hidden className="size-3.5 shrink-0" />
+              <time dateTime={report.createdAt}>
+                {date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · {timeLabel(report.createdAt)}
+              </time>
+            </p>
+          )}
+        </div>
+      </header>
+      <div ref={body}>
+        {reading ? (
+          <DocumentContent document={reading} renderReference={(reference) => {
+            const match = internalReference.exec(reference.href);
+            if (!match) return reference.label;
+            const isSource = match[1] === "transcript";
+            return (
+              <button type="button" className="rounded-sm text-left underline underline-offset-4"
+                data-copy-text={isSource ? "[" + referenceText(match[2]) + "]" : reference.label}
+                onClick={() => (isSource ? onSource : onAction)(match[2])}>
+                {reference.label}
+              </button>
+            );
+          }} />
+        ) : <MeetingDocument content={report.content} onAction={onAction} onSource={onSource} />}
+      </div>
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <Info aria-hidden className="size-3.5 shrink-0" />
+        AI-generated analysis. Review the findings and recommendations in the context of your meeting.
+      </p>
+      {management && (
+        <ReportManagementDialog action={management} title={title} close={() => setManagement(undefined)}
+          onRestoreFocus={() => menuTrigger.current?.focus({ preventScroll: true })}
+          onConfirm={(value) => management === "rename" ? onRename(value) : onDelete()} />
+      )}
+    </article>
+  );
+}

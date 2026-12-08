@@ -16,7 +16,7 @@ import {
   CompactAudioPlayer,
   useSimulatedPlayback,
 } from "./compact-audio-player";
-import { BackToSummaryButton } from "./citation-return";
+import { SourceReturnButton, type SourceOriginType } from "./citation-return";
 import { TranscriptSegmentRow } from "./transcript-segment";
 import { DiscardChangesDialog } from "@/components/shared/discard-changes-dialog";
 import {
@@ -76,7 +76,7 @@ export function Transcript({
   segments,
   speakerName,
   speakerAppearance,
-  onBackToSummary,
+  sourceReturn,
   duration,
   position,
   positioned,
@@ -94,7 +94,7 @@ export function Transcript({
   speakerAppearance: (
     id: string,
   ) => { tone?: number; avatar?: string | null } | undefined;
-  onBackToSummary?: () => void;
+  sourceReturn?: { origin: SourceOriginType; onClick: () => void } | null;
   duration: number;
   position: number;
   positioned: boolean;
@@ -198,14 +198,14 @@ export function Transcript({
         aria-label="Transcript toolbar"
         className={cn(
           "mt-4 flex flex-wrap items-center justify-between gap-2",
-          (editing || onBackToSummary) && "sticky top-0 z-20 bg-background py-1",
+          (editing || sourceReturn) && "sticky top-0 z-20 bg-background py-1",
         )}
       >
         {!editing ? (
           <>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              {onBackToSummary && (
-                <BackToSummaryButton onClick={onBackToSummary} />
+              {sourceReturn && (
+                <SourceReturnButton {...sourceReturn} />
               )}
               <label className="relative min-w-0 w-[220px] max-w-full">
                 <Search className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
@@ -283,7 +283,7 @@ export function Transcript({
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-              {onBackToSummary && <BackToSummaryButton onClick={onBackToSummary} />}
+              {sourceReturn && <SourceReturnButton {...sourceReturn} />}
               <Pencil className="size-4 text-muted-foreground" aria-hidden />
               Editing transcript
               <span role="status" className="text-xs font-normal text-muted-foreground">

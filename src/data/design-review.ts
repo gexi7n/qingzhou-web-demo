@@ -189,13 +189,19 @@ export const designAssessment =
 
 export const designScores: MeetingHealth["scores"] = [4.3, 4.5, 3.8];
 
+export const designMetricAnalysis = [
+  "The review produced an observable pilot outcome and put live recording, external sharing, and automated task export outside this round.",
+  "The team agreed on the separation between Meetings and Collections, the four document views, and the desktop and narrow-screen assistant behavior.",
+  "Owners and blocker criteria are clear. The invitation date remains open, and the mobile source handoff still needs a reviewer’s result.",
+] as const;
+
 export const designReport = `## Executive Summary
 The design review turned the web pilot into a concrete test: a reviewer should find this meeting through both workspace entry paths, verify one decision against its source, and identify who owns a follow-up. The team assigned owners and agreed to rehearse the workflow before inviting the research cohort. ${source("Review the pilot scope", "pilotScope")}.
 
 ## Key Findings
-- **Value (ROM ${designScores[0].toFixed(1)}).** The review produced an observable pilot outcome and put live recording, external sharing, and automated task export outside this round.
-- **Consensus (CQ ${designScores[1].toFixed(1)}).** The team agreed on the separation between Meetings and Collections, the four document views, and the desktop and narrow-screen assistant behavior.
-- **Decision quality (DQ ${designScores[2].toFixed(1)}).** Owners and blocker criteria are clear. The invitation date remains open, and the mobile source handoff still needs a reviewer’s result. ${source("Review the blocker criteria", "releaseGate")}.
+- **Value (ROM ${designScores[0].toFixed(1)}).** ${designMetricAnalysis[0]}
+- **Consensus (CQ ${designScores[1].toFixed(1)}).** ${designMetricAnalysis[1]}
+- **Decision quality (DQ ${designScores[2].toFixed(1)}).** ${designMetricAnalysis[2]} ${source("Review the blocker criteria", "releaseGate")}.
 
 ## Recommendations
 - Give the reviewer the same tasks at desktop and mobile widths. For each source jump, check that the intended excerpt is in view and that the assistant sheet has closed on mobile. ${source("Review the assistant source flow", "dock")}.
