@@ -12,25 +12,27 @@ import { consultantReportTitle } from "@/lib/consultant-reports";
 import { timeLabel } from "@/lib/dates";
 import { formatPlayback } from "@/lib/meeting-detail";
 import type { ConsultantReport } from "@/types/meeting-detail";
-import { citationActionClass } from "./citation-return";
+import { citationActionClass, type CitationOrigin, type ReportSourceOrigin } from "./citation-return";
 import { ConsultantReportMenu, type ReportManagementAction } from "./consultant-report-row";
 import { ReportManagementDialog } from "./consultant-reports";
 import { MeetingDocument } from "./document";
+import { SourceCitation, type CitationSource } from "./source-citation";
 
 const subscribeToLocalTime = () => () => {};
 const browserTimeReady = () => true;
 const serverTimeReady = () => false;
 
 export function ConsultantReportDetail({
-  report, onBack, onRename, onDelete, onSource, onAction, sourceTimestamp, notify,
+  report, onBack, onRename, onDelete, onSource, onAction, resolveSource, activeSourceId, notify,
 }: {
   report: ConsultantReport;
   onBack: () => void;
   onRename: (title: string) => void;
   onDelete: () => void;
-  onSource: (segmentId: string) => void;
+  onSource: (segmentId: string, origin: ReportSourceOrigin) => void;
   onAction: (actionId: string) => void;
-  sourceTimestamp?: (segmentId: string) => number | undefined;
+  resolveSource?: (segmentId: string) => CitationSource | undefined;
+  activeSourceId?: string;
   notify: (message: string) => void;
 }) {
   const consultant = consultants.find(item => item.id === report.consultantId);
@@ -49,9 +51,28 @@ export function ConsultantReportDetail({
     first.content.map(node => node.text).join("").trim() === title;
   const reading = duplicate && parsed ? { ...parsed, content: parsed.content?.slice(1) } : parsed;
 
-  function referenceText(id: string) {
-    const timestamp = sourceTimestamp?.(id);
-    return timestamp === undefined ? "Source unavailable" : formatPlayback(timestamp);
+  function unavailableTimestamp(label: string) {
+    return /\b(?:\d+:)?\d+:[0-5]\d\b/.exec(label)?.[0];
+  }
+
+  function referenceText(id: string, label: string) {
+    const source = resolveSource?.(id);
+    return source ? formatPlayback(source.startSeconds) : unavailableTimestamp(label) ?? "Source unavailable";
+  }
+
+  function renderSource(id: string, label: string, anchor: CitationOrigin) {
+    const source = resolveSource?.(id);
+    const timestamp = unavailableTimestamp(label);
+    return (
+      <>
+        {label !== timestamp && <>{label}{" "}</>}
+        <span data-report-citation={anchor.citationId} data-copy-text={"[" + referenceText(id, label) + "]"}>
+          <SourceCitation label={label} source={source} active={activeSourceId === id}
+            unavailableTimestamp={timestamp} previewOnTouch
+            onNavigate={() => onSource(id, { type: "consultant-report", reportId: report.id, ...anchor })} />
+        </span>
+      </>
+    );
   }
 
   async function copyReport() {
@@ -60,12 +81,12 @@ export function ConsultantReportDetail({
     else if (duplicate && /^\s*=+\s*$/.test(lines[1] ?? "")) lines.splice(0, 2);
     const plain = title + "\n\n" + lines.join("\n").trimStart()
       .replace(/\[([^\]]+)\]\(#(transcript|action)-([^\s)]+)\)/g, (_ref, label, type, id) =>
-        type === "transcript" ? "[" + referenceText(id) + "]" : label);
+        type === "transcript" ? "[" + referenceText(id, label) + "]" : label);
     try {
       if (reading && body.current && typeof ClipboardItem === "function" && navigator.clipboard?.write) {
         const rich = body.current.cloneNode(true) as HTMLElement;
-        rich.querySelectorAll("button[data-copy-text]").forEach(button =>
-          button.replaceWith(document.createTextNode(button.getAttribute("data-copy-text") ?? "")));
+        rich.querySelectorAll("[data-copy-text]").forEach(element =>
+          element.replaceWith(document.createTextNode(element.getAttribute("data-copy-text") ?? "")));
         rich.querySelectorAll("[data-summary-block]").forEach(block => block.removeAttribute("data-summary-block"));
         const heading = document.createElement("h1");
         heading.textContent = title;
@@ -86,8 +107,8 @@ export function ConsultantReportDetail({
   }
 
   return (
-    <article aria-label="Consultant report detail" className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
-      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-background py-1">
+    <article aria-label="Consultant report detail" data-report-document={report.id} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
+      <div data-report-toolbar className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-background py-1">
         <Button size="compact" variant="secondary" className={citationActionClass} onClick={onBack}>
           <ArrowLeft aria-hidden /> Back to insights
         </Button>
@@ -121,19 +142,19 @@ export function ConsultantReportDetail({
       </header>
       <div ref={body}>
         {reading ? (
-          <DocumentContent document={reading} renderReference={(reference) => {
+          <DocumentContent document={reading} renderReference={(reference, anchor) => {
             const match = internalReference.exec(reference.href);
             if (!match) return reference.label;
-            const isSource = match[1] === "transcript";
+            if (match[1] === "transcript") return renderSource(match[2], reference.label, anchor);
             return (
               <button type="button" className="rounded-sm text-left underline underline-offset-4"
-                data-copy-text={isSource ? "[" + referenceText(match[2]) + "]" : reference.label}
-                onClick={() => (isSource ? onSource : onAction)(match[2])}>
+                data-copy-text={reference.label}
+                onClick={() => onAction(match[2])}>
                 {reference.label}
               </button>
             );
           }} />
-        ) : <MeetingDocument content={report.content} onAction={onAction} onSource={onSource} />}
+        ) : <MeetingDocument content={report.content} onAction={onAction} renderSource={renderSource} />}
       </div>
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info aria-hidden className="size-3.5 shrink-0" />

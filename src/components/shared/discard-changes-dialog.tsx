@@ -17,23 +17,27 @@ export function DiscardChangesDialog({
   open,
   cancel,
   discard,
+  preserveNavigationFocusOnDiscard = false,
 }: {
   description: string;
   open: boolean;
   cancel: () => void;
   discard: () => void;
+  preserveNavigationFocusOnDiscard?: boolean;
 }) {
   const returnFocus = useRef<HTMLElement | null>(null);
+  const skipReturnFocus = useRef(false);
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && cancel()}>
       <AlertDialogContent
         onOpenAutoFocus={() => {
           const active = document.activeElement;
+          skipReturnFocus.current = false;
           returnFocus.current = active instanceof HTMLElement ? active : null;
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (returnFocus.current?.isConnected) {
+          if (!skipReturnFocus.current && returnFocus.current?.isConnected) {
             returnFocus.current.focus({ preventScroll: true });
           }
         }}
@@ -49,7 +53,10 @@ export function DiscardChangesDialog({
           <AlertDialogAction
             variant="destructive"
             size="compact"
-            onClick={discard}
+            onClick={() => {
+              skipReturnFocus.current = preserveNavigationFocusOnDiscard;
+              discard();
+            }}
           >
             Discard changes
           </AlertDialogAction>

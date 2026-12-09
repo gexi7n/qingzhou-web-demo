@@ -227,6 +227,14 @@ export function defaultMeetingDetail(meeting: Meeting): MeetingDetailRecord {
                 suggestedValues: ["Bridge integration", "Onboarding connector"],
                 status: "pending",
               },
+              {
+                id: "rollout-decision",
+                type: "decision",
+                sourceSegmentIds: ["line-1"],
+                originalValue: "Which cohort did the team choose for the first rollout?",
+                suggestedValues: ["Research cohort", "All customers"],
+                status: "pending",
+              },
             ]
           : [
               {

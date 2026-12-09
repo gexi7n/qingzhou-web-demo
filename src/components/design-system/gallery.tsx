@@ -13,6 +13,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ColorTokens, SpacingAndRadius, Typography } from "./foundations";
+import { ClarificationExample } from "./clarification-example";
+import { SummaryProposalExample } from "./summary-proposal-example";
+import { MeetingAssistantExample } from "./meeting-assistant-example";
 import {
   ActionItemsExample,
   AudioPlayerExample,
@@ -86,6 +89,9 @@ const categories = [
     sections: [
       { id: "summary-document-editor", title: "Summary document editor", Example: SummaryDocumentExample },
       { id: "meeting-insights", title: "Meeting insights", Example: InsightsExample },
+      { id: "meeting-ai-assistant", title: "Meeting AI Assistant", Example: MeetingAssistantExample },
+      { id: "clarification", title: "Meeting clarification", Example: ClarificationExample },
+      { id: "summary-proposal", title: "Summary proposal and review", Example: SummaryProposalExample },
       { id: "consultant-report-management", title: "Consultant report management", Example: ConsultantReportsExample },
       { id: "consultant-report-detail", title: "Consultant report detail", Example: ConsultantReportDetailExample },
       { id: "consultant-report-generation", title: "Consultant report generation", Example: ConsultantReportGenerationExample },

@@ -33,7 +33,7 @@ try {
     const key = "qingzhou.workspace.v1";
     const workspace = JSON.parse(localStorage.getItem(key));
     const seed = workspace.meetings.find(meeting => meeting.id === "meeting-1");
-    const source = seed.detail.transcript[0];
+    const source = seed.detail.transcript.at(-2);
     const ready = Array.from({ length: 10 }, (_, index) => ({
       ...seed.detail.reports[0], id: "report-" + index, meetingId: fixture,
       createdAt: new Date(Date.UTC(2026, 11, 8, 9, -index)).toISOString(),
@@ -45,17 +45,23 @@ try {
         "## Findings\n**Cost** and *scope* replace ~~old assumptions~~. [External example](https://example.com/).",
         "1. Review funding\n   - Record assumptions\n2. Agree next steps",
         "| Cost | Owner | Risk | Evidence | Checkpoint |\n| --- | --- | --- | --- | --- |\n| Pilot | Finance | Low | Plan | Next review |",
-        "[Review the source](#transcript-" + source.id + ").",
+        "0:42 is an ordinary timestamp. [Retired 0:55](#transcript-retired).",
         ...Array.from({ length: 30 }, (_, index) => "## Review step " + index + "\nKeep the evidence with each decision."),
+        "Evidence is available [Review the source](#transcript-" + source.id + ") [Second citation](#transcript-" + source.id + ").",
         "End of report.",
       ].join("\n\n"),
     };
     workspace.meetings.push({ ...seed, id: fixture, detail: { ...seed.detail, reports: ready } });
     localStorage.setItem(key, JSON.stringify(workspace));
-    return source;
+    const speaker = seed.detail.speakers.find(person => person.id === source.speakerId);
+    return { ...source, speaker: speaker.displayName ??
+      workspace.people.find(person => person.id === speaker.personId)?.name ?? "Unknown speaker" };
   }, { fixture, title });
 
   await page.goto(base + "/meetings/" + fixture + "?tab=insights");
+  await tabs.getByRole("tab", { name: "Transcript" }).click();
+  await page.getByRole("searchbox", { name: "Search transcript" }).fill("filter that hides the source");
+  await tabs.getByRole("tab", { name: "Insights" }).click();
   const row = reports.locator('[data-report-id="report-9"] [data-report-trigger]');
   await row.scrollIntoViewIfNeeded();
   const offset = await scroller.evaluate(el => el.scrollTop);
@@ -80,6 +86,8 @@ try {
   const seconds = Math.floor(source.startSeconds);
   assert(copied.includes("[" + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + "]"));
   assert(copied.includes("End of report."));
+  assert(copied.includes("0:42 is an ordinary timestamp."));
+  assert(copied.includes("[0:55]"));
   assert(!copied.includes("#transcript-"));
   assert.equal(copied.split(title).length, 2);
 
@@ -98,6 +106,71 @@ try {
   await page.setViewportSize({ width: 390, height: 780 });
   assert(await scroller.evaluate(el => el.scrollWidth === el.clientWidth));
   assert(await view.getByRole("region", {name: "Document table"}).evaluate(el => el.scrollWidth > el.clientWidth));
+  const citation = button(/^Review the source · /, view);
+  await citation.scrollIntoViewIfNeeded();
+  const readingOffset = await scroller.evaluate(el => el.scrollTop);
+  assert(readingOffset > 500);
+  assert.equal(await view.locator("[data-report-citation]").count(), 3);
+  await view.getByText("0:55 · Source unavailable", { exact: true }).waitFor();
+  assert.equal(await button(/Retired/, view).count(), 0);
+  assert.match(await citation.evaluate(el => el.closest("[data-summary-block]").textContent), /^Evidence is available\./);
+  await citation.hover();
+  const preview = page.getByRole("dialog", { name: "Original transcript" });
+  await preview.getByText(source.text, { exact: true }).waitFor();
+  await preview.getByText(source.speaker, { exact: true }).waitFor();
+  assert.equal(await preview.locator('[data-slot="avatar"]').count(), 1);
+  await button("View transcript", preview).click();
+  const backReport = button("Back to report");
+  await backReport.waitFor();
+  const sourceRow = page.locator('[id="transcript-' + source.id + '"]');
+  await sourceRow.and(page.locator(':focus[data-playback-state="positioned"]')).waitFor();
+  assert.equal(await page.getByRole("searchbox", { name: "Search transcript" }).inputValue(), "");
+  await button("Play simulation").waitFor();
+  const position = page.getByRole("slider", { name: "Playback position" });
+  assert(Math.abs(Number(await position.getAttribute("aria-valuenow")) - source.startSeconds) <= 1);
+  assert(await scroller.evaluate(el => el.scrollWidth === el.clientWidth));
+
+  await button("Edit transcript").click();
+  const draft = page.getByRole("textbox", { name: /^Transcript segment/ }).first();
+  await draft.fill("Keep my unsaved draft");
+  await backReport.click();
+  const discard = page.getByRole("alertdialog", { name: /Discard unsaved changes/ });
+  await button("Keep editing", discard).click();
+  assert.equal(await draft.inputValue(), "Keep my unsaved draft");
+  await tabs.getByRole("tab", { name: "Insights" }).click();
+  await button("Discard changes", discard).click();
+  await view.locator("[data-summary-block]:focus").waitFor().catch(async error => {
+    console.error(await page.evaluate(() => ({
+      url: location.href, focus: document.activeElement?.outerHTML.slice(0, 350),
+      report: document.querySelector("[data-report-document]")?.getAttribute("data-report-document"),
+      scrollTop: document.querySelector("[data-meeting-scroll]")?.scrollTop,
+    })));
+    throw error;
+  });
+  assert.equal(await view.getAttribute("data-report-document"), "report-9");
+  assert(Math.abs(await scroller.evaluate(el => el.scrollTop) - readingOffset) <= 3);
+  assert(await view.locator("[data-summary-block]:focus").evaluate(el => el.getAnimations().length > 0));
+
+  await citation.focus();
+  await citation.press("Tab");
+  await button("View transcript", preview).and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
+  await backReport.waitFor();
+  await backReport.click();
+  await view.locator("[data-summary-block]:focus").waitFor();
+
+  await citation.click();
+  await backReport.waitFor();
+  await page.goBack();
+  await view.locator("[data-summary-block]:focus").waitFor().catch(async error => {
+    console.error(await page.evaluate(() => ({
+      url: location.href, active: document.querySelector('[role="tab"][aria-selected=true]')?.textContent,
+      focus: document.activeElement?.outerHTML.slice(0, 120), report: document.querySelector("[data-report-document]")?.getAttribute("data-report-document"),
+    })));
+    throw error;
+  });
+  assert.equal(await view.getAttribute("data-report-document"), "report-9");
+
   await page.setViewportSize({ width: 1320, height: 760 });
   await button("Back to insights", view).click();
   await row.and(page.locator(":focus")).waitFor();
@@ -115,13 +188,51 @@ try {
   assert.equal(await reports.locator("[data-report-id]").count(), 9);
   await reports.locator('[data-report-id="report-8"] [data-report-trigger]').and(page.locator(":focus")).waitFor();
   await reports.locator('[data-report-id="report-8"] [data-report-trigger]').click();
-  await button("Review the pilot scope", view).click();
+  await button(/^Review the pilot scope · /, view).click();
   await tabs.getByRole("tab", { name: "Transcript", selected: true }).waitFor();
+  await backReport.waitFor();
+  await page.evaluate(fixture => {
+    const key = "qingzhou.workspace.v1";
+    const workspace = JSON.parse(localStorage.getItem(key));
+    const meeting = workspace.meetings.find(item => item.id === fixture);
+    meeting.detail.reports = meeting.detail.reports.filter(report => report.id !== "report-8");
+    localStorage.setItem(key, JSON.stringify(workspace));
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  }, fixture);
+  await backReport.click();
+  await reports.waitFor();
+  assert.equal(await reports.locator("[data-report-id]").count(), 8);
+  await page.getByRole("status").getByText("This consultant report is no longer available.").waitFor();
+  await tabs.getByRole("tab", { name: "Transcript" }).click();
+  await tabs.getByRole("tab", { name: "Transcript", selected: true }).waitFor();
+  assert.equal(await backReport.count(), 0);
+  assert.equal(await page.getByRole("searchbox", { name: "Search transcript" }).inputValue(), "filter that hides the source");
+  await tabs.getByRole("tab", { name: "Insights" }).click();
+  await reports.locator('[data-report-id="report-7"] [data-report-trigger]').click();
+  await button(/^Review the pilot scope · /, view).click();
+  await backReport.waitFor();
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Meetings", exact: true }).click();
+  await page.locator('a[href="/meetings/meeting-1"]').first().click();
+  await tabs.getByRole("tab", { name: "Transcript" }).click();
+  await page.getByRole("group", { name: "Transcript toolbar" }).waitFor();
+  assert.equal(await backReport.count(), 0);
 
   await page.goto(base + "/design-system#consultant-report-detail");
   const gallery = page.locator("#consultant-report-detail");
   await gallery.getByLabel("Narrow preview").check();
   await gallery.getByRole("table").waitFor();
+  const touch = await browser.newPage({
+    storageState: await page.context().storageState(), hasTouch: true,
+    viewport: { width: 390, height: 760 }, colorScheme: "dark",
+  });
+  touch.setDefaultTimeout(10000);
+  await touch.goto(base + "/design-system#consultant-report-detail");
+  await touch.locator("#consultant-report-detail time").waitFor();
+  const touchCitation = touch.getByRole("button", { name: /^Read the rollout discussion · / });
+  await touchCitation.tap();
+  await touch.getByRole("button", { name: "View transcript", exact: true }).tap();
+  await touch.getByRole("button", { name: "Back to report", exact: true }).tap();
+  await touchCitation.waitFor();
   assert.deepEqual(errors, []);
   console.log("PASS report detail, safe Markdown/table, clipboard, sticky toolbar, scroll/focus restore, scoped delete, source navigation, gallery");
 } finally {

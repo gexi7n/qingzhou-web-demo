@@ -51,7 +51,7 @@ try {
 
   await rowControl(rows.last()).press("Enter");
   const detailView = page.getByRole("article", { name: "Consultant report detail" });
-  await detailView.getByRole("button", { name: "Review the pilot scope", exact: true }).waitFor();
+  await detailView.getByRole("button", { name: /^Review the pilot scope · / }).waitFor();
   await button(detailView, /^More actions for /).click();
   await menu("Rename").click();
   await titleInput.and(page.locator(":focus")).waitFor();

@@ -6,6 +6,8 @@ import { ConsultantReports } from "./consultant-reports";
 import { ConsultantSelector } from "./consultant-selector";
 import { consultantReportStatus } from "@/lib/consultant-reports";
 import { ConsultantReportDetail } from "./consultant-report-detail";
+import type { ReportSourceOrigin } from "./citation-return";
+import type { CitationSource } from "./source-citation";
 import type { ConsultantReport, MeetingHealth } from "@/types/meeting-detail";
 import { MeetingHealthInfoPopover, MeetingHealthState, type MetricAnalysis } from "./meeting-health";
 
@@ -47,7 +49,9 @@ export function Insights({
   onDeleteReport,
   onAction,
   onSource,
-  sourceTimestamp,
+  resolveSource,
+  activeSourceId,
+  active = true,
   notify = () => {},
 }: {
   meetingId: string;
@@ -61,13 +65,16 @@ export function Insights({
   onRenameReport: (id: string, title: string) => void;
   onDeleteReport: (id: string) => void;
   onAction: (id: string) => void;
-  onSource: (id: string) => void;
-  sourceTimestamp?: (id: string) => number | undefined;
+  onSource: (id: string, origin: ReportSourceOrigin) => void;
+  resolveSource?: (id: string) => CitationSource | undefined;
+  activeSourceId?: string;
+  active?: boolean;
   notify?: (message: string) => void;
 }) {
   const [selector, setSelector] = useState<{ meetingId: string; restoreFocus: () => void }>();
   const [reportId, setReportId] = useState<string>();
   const root = useRef<HTMLDivElement>(null);
+  const enterReport = useRef(false);
   const origin = useRef<{ meetingId: string; ids: string[]; scrollTop: number }>(null);
   const report = reports.find(item => item.id === reportId && item.meetingId === meetingId &&
     typeof item.content === "string" && consultantReportStatus(item) === "ready");
@@ -83,18 +90,23 @@ export function Insights({
       ids: [id, available[index + 1]?.id, available[index - 1]?.id].filter((value): value is string => !!value),
       scrollTop: scroller?.scrollTop ?? 0,
     };
+    enterReport.current = true;
     setReportId(id);
   }
 
   const showingReport = !!report;
   useLayoutEffect(() => {
+    if (!active) return;
     const element = root.current;
     const scroller = element?.closest<HTMLElement>("[data-meeting-scroll]");
     if (showingReport) {
+      if (!enterReport.current) return;
+      enterReport.current = false;
       scroller?.scrollTo({ top: 0, behavior: "instant" });
       element?.querySelector<HTMLElement>("[data-report-detail-title]")?.focus({ preventScroll: true });
       return;
     }
+    enterReport.current = false;
     const saved = origin.current;
     origin.current = null;
     if (!element || !saved || saved.meetingId !== meetingId) return;
@@ -108,7 +120,7 @@ export function Insights({
     if (target) {
       target.focus({ preventScroll: true });
     }
-  }, [meetingId, showingReport]);
+  }, [active, meetingId, showingReport]);
 
   function navigateToReference(id: string, navigate: (id: string) => void) {
     origin.current = null;
@@ -127,8 +139,9 @@ export function Insights({
             setReportId(undefined);
           }}
           onAction={id => navigateToReference(id, onAction)}
-          onSource={id => navigateToReference(id, onSource)}
-          sourceTimestamp={sourceTimestamp}
+          onSource={onSource}
+          resolveSource={resolveSource}
+          activeSourceId={activeSourceId}
           notify={notify}
         />
       ) : <>

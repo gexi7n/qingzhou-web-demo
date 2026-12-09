@@ -82,7 +82,7 @@ export function migrateWorkspace(
         ];
         meeting.detail = { ...detail, clarifications };
         meeting.status = clarifications.some(
-          (item) => item.status === "pending",
+          (item) => item.status !== "confirmed",
         )
           ? "Needs Clarification"
           : "Completed";

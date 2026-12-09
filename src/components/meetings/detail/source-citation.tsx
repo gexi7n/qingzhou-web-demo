@@ -26,6 +26,8 @@ type ReadingCitationProps = {
   source?: CitationSource;
   label: string;
   active?: boolean;
+  unavailableTimestamp?: string;
+  previewOnTouch?: boolean;
   onNavigate: () => void;
 };
 
@@ -57,12 +59,13 @@ export function SourceCitation(props: ReadingCitationProps | EditingCitationProp
   );
 }
 
-function ReadingCitation({ source, label, active, onNavigate }: ReadingCitationProps) {
+function ReadingCitation({ source, label, active, unavailableTimestamp, previewOnTouch, onNavigate }: ReadingCitationProps) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const previewId = useId();
+  const previewTap = useRef(false);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function preview(next: boolean, delay = 0) {
@@ -74,7 +77,7 @@ function ReadingCitation({ source, label, active, onNavigate }: ReadingCitationP
   if (!source) {
     return (
       <span className={citationStyle} title={label}>
-        <CitationPillContent timestamp="Source unavailable" />
+        <CitationPillContent timestamp={unavailableTimestamp ? unavailableTimestamp + " · Source unavailable" : "Source unavailable"} />
       </span>
     );
   }
@@ -100,6 +103,9 @@ function ReadingCitation({ source, label, active, onNavigate }: ReadingCitationP
             active && "bg-ai-soft-bg text-ai-soft-foreground hover:bg-ai-soft-hover hover:text-ai-soft-foreground",
           )}
           onPointerEnter={(event) => event.pointerType !== "touch" && preview(true, 300)}
+          onPointerDown={(event) => {
+            previewTap.current = !!previewOnTouch && event.pointerType === "touch" && !open;
+          }}
           onPointerLeave={() => {
             if (document.activeElement !== trigger.current) preview(false, 150);
           }}
@@ -113,7 +119,12 @@ function ReadingCitation({ source, label, active, onNavigate }: ReadingCitationP
               action.current.focus();
             }
           }}
-          onClick={navigate}
+          onClick={() => {
+            if (previewTap.current) {
+              previewTap.current = false;
+              preview(true);
+            } else navigate();
+          }}
         >
           <CitationPillContent timestamp={timestamp} />
         </button>

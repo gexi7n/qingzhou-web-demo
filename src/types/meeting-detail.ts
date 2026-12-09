@@ -44,7 +44,7 @@ export interface ConsultantReport {
 
 export interface ClarificationItem {
   id: string;
-  type: "speaker" | "term";
+  type: "speaker" | "term" | "decision";
   sourceSegmentIds: string[];
   originalValue: string;
   suggestedValues?: string[];

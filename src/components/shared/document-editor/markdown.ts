@@ -234,7 +234,10 @@ export function prepareReadingDocument(markdown: string): JSONContent | null {
   };
   const cell = (value: { text: string; tokens: MarkdownToken[] }): JSONContent[] => {
     if (!value.tokens.every(isSupported)) return [{ type: "text", text: value.text }];
-    return codec.parse(value.text).content?.[0]?.content ?? [];
+    const paragraph = codec.parse(value.text).content?.[0];
+    if (!paragraph) return [];
+    normalizeReferences(paragraph);
+    return paragraph.content ?? [];
   };
   for (const token of tokens) {
     if (token.type !== "table") {

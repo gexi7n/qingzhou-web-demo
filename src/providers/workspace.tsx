@@ -15,7 +15,7 @@ import {
 import type { WorkspaceV2 } from "@/types";
 
 const key = "qingzhou.workspace.v1";
-function read(): { data: WorkspaceV2; persist: boolean; warning?: string } {
+function read(persistMigration = true): { data: WorkspaceV2; persist: boolean; warning?: string } {
   let stored: string | null;
   try {
     stored = localStorage.getItem(key);
@@ -39,7 +39,7 @@ function read(): { data: WorkspaceV2; persist: boolean; warning?: string } {
     const data = stored ? migrateWorkspace(raw) : createDemo();
     try {
       const serialized = JSON.stringify(data);
-      if (serialized !== stored) localStorage.setItem(key, serialized);
+      if (persistMigration && serialized !== stored) localStorage.setItem(key, serialized);
     } catch {
       return {
         data,
@@ -64,7 +64,7 @@ interface Store {
   ready: boolean;
   update: (
     edit: (previous: WorkspaceV2) => WorkspaceV2,
-    options?: { requirePersistence?: boolean },
+    options?: { requirePersistence?: boolean; readLatest?: boolean },
   ) => void;
   reset: () => void;
   notify: (message: string) => void;
@@ -109,9 +109,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const update = useCallback(
     (
       edit: (previous: WorkspaceV2) => WorkspaceV2,
-      { replaceStored = false, requirePersistence = false } = {},
+      { replaceStored = false, requirePersistence = false, readLatest = false } = {},
     ) => {
-      const edited = edit(current.current);
+      const latest = readLatest ? read(false) : undefined;
+      if (latest && !latest.persist) throw new Error("Workspace storage is unavailable");
+      const edited = edit(latest?.data ?? current.current);
       const next = {
         ...edited,
         memberships: uniqueMemberships(edited.memberships).filter(

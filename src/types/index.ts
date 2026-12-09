@@ -87,15 +87,19 @@ export interface ChatMessage {
   referencedMeetingIds: string[];
   referencedSegments?: { meetingId: string; segmentId: string }[];
   summaryProposal?: string;
+  summaryProposalState?: "draft" | "applied" | "discarded" | "superseded";
+  summaryProposalChanges?: string[];
 }
 export interface Conversation {
   id: string;
+  meetingIntent?: MeetingIntent;
   title: string;
   context: ConversationContext;
   messages: ChatMessage[];
   createdAt: string;
   updatedAt: string;
 }
+export type MeetingIntent = "ask" | "clarification" | "refine-summary";
 export interface Subscription {
   plan: "free" | "pro";
   billingPeriodStart: string;

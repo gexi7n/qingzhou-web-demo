@@ -59,6 +59,7 @@ import {
 } from "@/components/meetings/detail/citation-return";
 import { SourceCitation } from "@/components/meetings/detail/source-citation";
 import { TranscriptSegmentRow } from "@/components/meetings/detail/transcript-segment";
+import { formatPlayback } from "@/lib/meeting-detail";
 import { people } from "@/data/demo";
 
 export function ActionItemsExample() {
@@ -708,8 +709,20 @@ export function ConsultantReportDetailExample() {
   const [open, setOpen] = useState(true);
   const [customTitle, setCustomTitle] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [excerpt, setExcerpt] = useState<TranscriptSegment | null>(null);
+  const [sourceId, setSourceId] = useState<string>();
+  const container = useRef<HTMLDivElement>(null);
+  const citationReturn = useRef<SourceReadingPosition | null>(null);
   const example = galleryReports[0];
+  useLayoutEffect(() => {
+    if (!excerpt && citationReturn.current && container.current) {
+      restoreSourcePosition(container.current, citationReturn.current);
+      citationReturn.current = null;
+    }
+  }, [excerpt]);
   const document = "# " + example.title + "\n\n## Findings\nThe team agreed to **verify the rollout criteria** with the *pilot cohort*.\n\n" +
+    "Check with the team. [Read the rollout discussion](#transcript-" + editingSegments[1].id + ")\n\n" +
+    "The original note still shows 0:42 as plain text. [0:55](#transcript-gallery-retired)\n\n" +
     "| Decision | Owner | Evidence | Follow-up |\n| --- | --- | --- | --- |\n| Pilot scope | Design | Research feedback | Confirm cohort |\n\n" +
     ["Priorities", "Trade-offs", "Dependencies", "Follow-up"].map(topic =>
       "## " + topic + "\nReview the findings with the people responsible for the pilot.\n\n" +
@@ -720,13 +733,35 @@ export function ConsultantReportDetailExample() {
         <input type="checkbox" checked={narrow} onChange={event => setNarrow(event.target.checked)} />
         Narrow preview
       </label>
-      <div className={narrow ? "max-w-[320px]" : "w-full"}>
-        {open ? <ConsultantReportDetail
+      <div ref={container} className={narrow ? "max-w-[320px]" : "w-full"}>
+        {excerpt ? (
+          <div className="space-y-4">
+            <SourceReturnButton origin="consultant-report" onClick={() => setExcerpt(null)} />
+            <TranscriptSegmentRow
+              speaker={people.find(person => person.id === excerpt.speakerId) ?? people[0]}
+              timestamp={formatPlayback(excerpt.startSeconds)}
+              state="positioned"
+              onSeek={() => {}}
+              onPlayback={() => {}}
+            >{excerpt.text}</TranscriptSegmentRow>
+          </div>
+        ) : open ? <ConsultantReportDetail
           report={{ ...example, customTitle, content: document }}
           onBack={() => setOpen(false)}
           onRename={setCustomTitle}
           onDelete={() => setOpen(false)}
-          onSource={() => {}}
+          resolveSource={id => {
+            const line = editingSegments.find(item => item.id === id);
+            return line && { ...line, speaker: people.find(person => person.id === line.speakerId) ?? people[0] };
+          }}
+          activeSourceId={sourceId}
+          onSource={(id, origin) => {
+            const line = editingSegments.find(item => item.id === id);
+            if (!line || !container.current) return;
+            citationReturn.current = captureSourcePosition(container.current, origin);
+            setSourceId(id);
+            setExcerpt(line);
+          }}
           onAction={() => {}}
           notify={setFeedback}
         /> : <Button size="compact" variant="outline" onClick={() => setOpen(true)}>Open sample report</Button>}

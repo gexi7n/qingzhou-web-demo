@@ -4,7 +4,12 @@ import { Button } from "@/components/ui/button";
 export const citationActionClass =
   "bg-muted text-foreground shadow-none has-[>svg]:px-3 hover:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_6%)] active:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_10%)]";
 
-export type SourceOriginType = "summary" | "action-items";
+const returnLabels = {
+  summary: "Back to summary",
+  "action-items": "Back to action items",
+  "consultant-report": "Back to report",
+};
+export type SourceOriginType = keyof typeof returnLabels;
 
 export function SourceReturnButton({ origin, onClick }: { origin: SourceOriginType; onClick: () => void }) {
   return (
@@ -16,7 +21,7 @@ export function SourceReturnButton({ origin, onClick }: { origin: SourceOriginTy
       onClick={onClick}
     >
       <ArrowLeft aria-hidden className="size-4" />
-      {origin === "summary" ? "Back to summary" : "Back to action items"}
+      {returnLabels[origin]}
     </Button>
   );
 }
@@ -29,15 +34,23 @@ export type ActionSourceOrigin = {
   referenceId: string;
   view: ActionItemsView;
 };
-export type SourceOrigin = ({ type: "summary" } & CitationOrigin) | ActionSourceOrigin;
+export type ReportSourceOrigin = { type: "consultant-report"; reportId: string } & CitationOrigin;
+export type SourceOrigin = ({ type: "summary" } & CitationOrigin) | ActionSourceOrigin | ReportSourceOrigin;
 export type SourceReadingPosition = SourceOrigin & {
   scrollTop: number;
   offset: number;
 };
 
-function citationElement(container: HTMLElement, citationId: string) {
-  return container.querySelector<HTMLElement>(
-    `[data-summary-citation="${CSS.escape(citationId)}"]`,
+function sourceDocument(container: HTMLElement, origin: SourceOrigin) {
+  return origin.type === "consultant-report"
+    ? container.querySelector<HTMLElement>('[data-report-document="' + CSS.escape(origin.reportId) + '"]')
+    : container;
+}
+
+function citationElement(container: HTMLElement, origin: Exclude<SourceOrigin, ActionSourceOrigin>) {
+  const attribute = origin.type === "summary" ? "data-summary-citation" : "data-report-citation";
+  return sourceDocument(container, origin)?.querySelector<HTMLElement>(
+    `[${attribute}="${CSS.escape(origin.citationId)}"]`,
   );
 }
 
@@ -49,9 +62,9 @@ export function captureSourcePosition(
   container: HTMLElement,
   origin: SourceOrigin,
 ): SourceReadingPosition {
-  const anchor = origin.type === "summary"
-    ? citationElement(container, origin.citationId)
-    : actionItemElement(container, origin.itemId);
+  const anchor = origin.type === "action-items"
+    ? actionItemElement(container, origin.itemId)
+    : citationElement(container, origin);
   return {
     ...origin,
     scrollTop: container.scrollTop,
@@ -63,23 +76,28 @@ export function restoreSourcePosition(
   container: HTMLElement,
   position: SourceReadingPosition,
 ) {
-  const citation = position.type === "summary" ? citationElement(container, position.citationId) : null;
-  const block = position.type === "summary"
+  const scope = sourceDocument(container, position);
+  if (!scope) return;
+  const citation = position.type === "action-items" ? null : citationElement(container, position);
+  const block = position.type !== "action-items"
     ? citation?.closest<HTMLElement>("[data-summary-block]") ??
-      container.querySelector<HTMLElement>(`[data-summary-block="${CSS.escape(position.blockId)}"]`)
+      scope.querySelector<HTMLElement>(`[data-summary-block="${CSS.escape(position.blockId)}"]`)
     : actionItemElement(container, position.itemId);
   const anchor = citation ?? block;
   let top = position.scrollTop;
   if (anchor) {
     const bounds = anchor.getBoundingClientRect();
+    const inset = position.type === "consultant-report"
+      ? scope.querySelector("[data-report-toolbar]")?.getBoundingClientRect().height ?? 0
+      : 0;
     const offset = Math.min(
-      Math.max(position.offset, 0),
+      Math.max(position.offset, inset),
       Math.max(0, container.clientHeight - Math.min(bounds.height, 32)),
     );
     const anchorTop = container.scrollTop + bounds.top - container.getBoundingClientRect().top;
     const visibleAtSavedPosition = anchorTop >= top &&
       anchorTop + Math.min(bounds.height, 32) <= top + container.clientHeight;
-    if (position.type === "summary" || !visibleAtSavedPosition) top = anchorTop - offset;
+    if (position.type !== "action-items" || !visibleAtSavedPosition) top = anchorTop - offset;
   }
 
   container.scrollTo({ top, behavior: "instant" });

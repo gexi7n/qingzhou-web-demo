@@ -26,7 +26,8 @@ export function DocumentContent({
   const occurrences = new Map<string, number>();
 
   function render(node: JSONContent, key: number, blockId: string): ReactNode {
-    const isTextBlock = node.type === "paragraph" || node.type === "heading";
+    const isTextBlock = node.type === "paragraph" || node.type === "heading" ||
+      node.type === "tableCell" || node.type === "tableHeader";
     const hasCitation = isTextBlock && node.content?.some((child) =>
       child.type === "documentReference" && child.attrs?.href.startsWith("#transcript-"),
     );
@@ -88,8 +89,8 @@ export function DocumentContent({
         );
       }
       case "tableRow": return <tr key={key}>{children}</tr>;
-      case "tableHeader": return <th key={key} scope="col" className="min-w-32 border px-3 py-2 font-semibold">{children}</th>;
-      case "tableCell": return <td key={key} className="min-w-32 border px-3 py-2">{children}</td>;
+      case "tableHeader": return <th key={key} {...anchor} scope="col" className="min-w-32 border px-3 py-2 font-semibold">{children}</th>;
+      case "tableCell": return <td key={key} {...anchor} className="min-w-32 border px-3 py-2">{children}</td>;
       default: return <Fragment key={key}>{children}</Fragment>;
     }
   }

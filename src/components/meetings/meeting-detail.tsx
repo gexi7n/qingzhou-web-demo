@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   CircleAlert,
-  CircleCheck,
   Copy,
   Download,
   Ellipsis,
@@ -16,9 +15,8 @@ import {
   RefreshCw,
   Share2,
   Sparkles,
-  X,
 } from "lucide-react";
-import { ConversationView } from "@/components/chat/conversation-view";
+import { MeetingChat, useMeetingChat } from "@/components/assistant/meeting-chat";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,13 +31,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { MeetingAssistantPanel, useMeetingAssistantLayout, type AssistantContext } from "@/components/assistant/meeting-assistant-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
@@ -69,7 +61,9 @@ import {
 } from "@/lib/meeting-detail";
 import type { MeetingIntent } from "@/lib/meeting-reply";
 import { useWorkspace } from "@/providers/workspace";
-import type { Meeting } from "@/types";
+import type { Meeting, WorkspaceV2 } from "@/types";
+import { preserveSummaryReferences, type ProposalState } from "@/lib/summary-proposal";
+import { SummaryPreviewNotice, SummaryReviewToolbar, type SummaryVersion } from "./detail/summary-proposal";
 import type {
   ConsultantReport,
   MeetingDetailRecord,
@@ -81,7 +75,7 @@ import { actionItemDraftIsDirty, type ActionItemDraft } from "./detail/action-it
 import { DiscardChangesDialog } from "@/components/shared/discard-changes-dialog";
 import { useEditorNavigation } from "@/components/shared/use-editor-navigation";
 import { ActionItems } from "./detail/action-items";
-import { Clarification } from "./detail/clarification";
+import { ClarificationFlow } from "./detail/clarification";
 import { MeetingDocument } from "./detail/document";
 import {
   captureSourcePosition,
@@ -94,7 +88,7 @@ import {
 import { SourceCitation } from "./detail/source-citation";
 import { DocumentContent } from "@/components/shared/document-editor/document-content";
 import { DocumentEditor } from "@/components/shared/document-editor/document-editor";
-import { internalReference, prepareDocument, type DocumentReference } from "@/components/shared/document-editor/markdown";
+import { internalReference, prepareDocument, prepareReadingDocument, type DocumentReference } from "@/components/shared/document-editor/markdown";
 import { Insights } from "./detail/insights";
 import { MeetingParticipants } from "./detail/participants";
 import { RadixTabs } from "./detail/tabs";
@@ -112,14 +106,7 @@ const views: { id: MeetingTab; label: string }[] = [
   { id: "actions", label: "Action Items" },
   { id: "transcript", label: "Transcript" },
 ];
-const sourceOriginTab = { summary: "summary", "action-items": "actions" } as const;
-
-const wideQuery = "(min-width: 1100px)";
-function subscribe(listener: () => void) {
-  const media = window.matchMedia(wideQuery);
-  media.addEventListener("change", listener);
-  return () => media.removeEventListener("change", listener);
-}
+const sourceOriginTab = { summary: "summary", "action-items": "actions", "consultant-report": "insights" } as const;
 
 function backToCollection(value: string | null, memberships: string[]) {
   if (value && memberships.includes(value))
@@ -159,14 +146,19 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   const router = useRouter();
   const query = useSearchParams();
   const { data, update, notify } = useWorkspace();
-  const wide = useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(wideQuery).matches,
-    () => false,
-  );
+  const workspace = useRef<HTMLDivElement>(null);
+  const assistantLayout = useMeetingAssistantLayout(workspace);
+  const assistantHeading = useRef<HTMLHeadingElement>(null);
+  const assistantEntry = useRef<HTMLButtonElement>(null);
+  const assistantAsk = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [intent, setIntent] = useState<MeetingIntent>("ask");
-  const [conversationId, setConversationId] = useState<string>();
+  const [intent, setIntent] = useState<AssistantContext>("ask");
+  const chat = useMeetingChat(meeting.id);
+  const [selectedConversations, setSelectedConversations] = useState<Partial<Record<AssistantContext, string | null>>>({});
+  const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
+  const [clarificationDrafts, setClarificationDrafts] = useState<Record<string, string>>({});
+  const [activeClarification, setActiveClarification] = useState<string | null>();
+  const conversationScroll = useRef(new Map<string, number>());
   const [playback, setPlayback] = useState<{
     source?: string;
     seconds: number;
@@ -199,7 +191,14 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     filters: TranscriptFilters;
   } | null>(null);
   const [share, setShare] = useState(false);
-  const [proposed, setProposed] = useState<string | null>(null);
+  const [review, setReview] = useState<{
+    id: string;
+    state: ProposalState;
+    version: SummaryVersion;
+    baseRevision: number;
+    baseDocument: string;
+    proposalDocument: string;
+  }>();
   const [regenerate, setRegenerate] = useState(false);
   const details = meeting.detail ?? defaultMeetingDetail(meeting);
   const { reports: savedReports, report: legacyReport } = details;
@@ -239,18 +238,42 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     collections.map((item) => item.id),
   );
   const pending = details.clarifications.filter(
-    (item) => item.status === "pending",
+    (item) => item.status !== "confirmed",
   );
-  const savedChat =
-    data.conversations.find((item) => item.id === conversationId) ??
-    data.conversations
-      .filter(
-        (item) =>
-          item.context.type === "meeting" &&
-          item.context.meetingIds.length === 1 &&
-          item.context.meetingIds[0] === meeting.id,
-      )
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const meetingChats = useMemo(() => data.conversations
+    .filter((item) => item.context.type === "meeting" &&
+      item.context.meetingIds.length === 1 && item.context.meetingIds[0] === meeting.id)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [data.conversations, meeting.id]);
+  const conversationId = selectedConversations[intent];
+  const currentChats = meetingChats.filter(item => (item.meetingIntent ?? "legacy") === intent);
+  const savedChat = conversationId === null ? undefined
+    : currentChats.find(item => item.id === conversationId) ?? currentChats[0];
+  const chatKey = savedChat?.id ?? intent + ":empty";
+  const chatDraft = chatDrafts[chatKey] ?? "";
+  const chatStatus = savedChat && chat.statuses[savedChat.id];
+  const activeReview = tab === "summary" && review && (
+    review.state !== "draft" || meetingChats.some(conversation => conversation.messages.some(message =>
+      message.id === review.id && (message.summaryProposalState ?? "draft") === "draft"))
+  ) ? review : undefined;
+  const reviewId = activeReview?.id;
+  const historicalReview = !!activeReview && activeReview.state !== "draft";
+  const reviewedRevision = activeReview && preserveSummaryReferences(activeReview.proposalDocument, activeReview.baseDocument);
+  const reviewMarkdown = activeReview?.version === "proposed"
+    ? historicalReview ? activeReview.proposalDocument : reviewedRevision ?? activeReview.proposalDocument
+    : details.summaryDocument;
+  const canApplyReview = !historicalReview || (
+    activeReview?.proposalDocument.trim() !== details.summaryDocument.trim() &&
+    reviewedRevision?.trim() !== details.summaryDocument.trim()
+  );
+  const reviewDocument = useMemo(() => activeReview ? prepareReadingDocument(reviewMarkdown) : null, [activeReview, reviewMarkdown]);
+
+  useLayoutEffect(() => {
+    if (!reviewId) return;
+    const scroller = meetingScroll.current;
+    scroller?.scrollTo({ top: 0, behavior: "instant" });
+    scroller?.querySelector<HTMLElement>("[data-summary-review-toolbar]")?.focus({ preventScroll: true });
+  }, [reviewId]);
+
   const peopleById = new Map(data.people.map((person) => [person.id, person]));
   const personName = (id: string) =>
     peopleById.get(id)?.name ?? "Unknown participant";
@@ -314,16 +337,6 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   }, [tab, source, action]);
 
   useLayoutEffect(() => {
-    const position = pendingSourceReturn.current;
-    if (!position || tab !== sourceOriginTab[position.type]) return;
-    const frame = requestAnimationFrame(() => {
-      if (meetingScroll.current) restoreSourcePosition(meetingScroll.current, position);
-      pendingSourceReturn.current = null;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [tab]);
-
-  useLayoutEffect(() => {
     if (summaryDraft || !restoreSummaryFocus.current) return;
     restoreSummaryFocus.current = false;
     if (tab === "summary") summaryEditTrigger.current?.focus({ preventScroll: true });
@@ -338,6 +351,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       setSourceVisit(null);
     }
     if (next !== "actions") setRestoredActionView(undefined);
+    if (next !== "summary") setReview(undefined);
     const url = new URL(window.location.href);
     if (next === "summary") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
@@ -354,16 +368,57 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     editorNavigation.guard(() => {
       const position = activeSourceVisit?.readingPosition;
       if (position && next === sourceOriginTab[position.type]) {
-        pendingSourceReturn.current = position;
+        prepareSourceReturn(position);
         if (position.type === "action-items") setRestoredActionView(position.view);
       }
       changeTab(next);
     });
   }
 
+  function prepareSourceReturn(position: SourceReadingPosition) {
+    if (position.type === "consultant-report" && !reports.some(report =>
+      report.id === position.reportId && report.meetingId === meeting.id && consultantReportStatus(report) === "ready"
+    )) {
+      notify("This consultant report is no longer available.");
+      return;
+    }
+    pendingSourceReturn.current = position;
+  }
+
+  const getDepartedReportVisit = useEffectEvent(() => {
+    if (!sourceVisit || sourceVisit.readingPosition.type !== "consultant-report") return;
+    const position = sourceVisit.readingPosition;
+    const url = new URL(window.location.href);
+    if (url.pathname !== "/meetings/" + encodeURIComponent(meeting.id)) return;
+    const next = url.searchParams.get("tab");
+    // Wait for the rendered tab to catch up with a same-document history move.
+    if ((next ?? "summary") !== tab) return;
+    if (next === "transcript" && url.searchParams.get("source") === sourceVisit.segmentId) return;
+    if (next === "insights") prepareSourceReturn(position);
+    return sourceVisit;
+  });
+
+  useLayoutEffect(() => {
+    const departed = getDepartedReportVisit();
+    const position = pendingSourceReturn.current;
+    const restore = position && tab === sourceOriginTab[position.type];
+    if (!restore && !departed) return;
+    const frame = requestAnimationFrame(() => {
+      if (restore) {
+        if (meetingScroll.current) restoreSourcePosition(meetingScroll.current, position);
+        pendingSourceReturn.current = null;
+      }
+      if (departed) {
+        setTranscriptFilters(departed.filters);
+        setSourceVisit(null);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tab, source, sourceVisit]);
+
   function openSource(id: string) {
     editorNavigation.guard(() => {
-      if (!wide) setOpen(false);
+      if (!assistantLayout.docked) setOpen(false);
       setPlayback({
         source: id,
         positioned: true,
@@ -411,8 +466,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   function changeDetails(
     transform: (previous: MeetingDetailRecord) => MeetingDetailRecord,
     requirePersistence = false,
+    finish: (workspace: WorkspaceV2) => WorkspaceV2 = (workspace) => workspace,
+    { readLatest = false } = {},
   ) {
-    update((workspace) => ({
+    update((workspace) => finish({
       ...workspace,
       meetings: workspace.meetings.map((item) => {
         if (item.id !== meeting.id) return item;
@@ -424,7 +481,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           status:
             item.id === "meeting-1" &&
             detail.clarifications !== previous.clarifications
-              ? detail.clarifications.some((item) => item.status === "pending")
+              ? detail.clarifications.some((item) => item.status !== "confirmed")
                 ? "Needs Clarification"
                 : "Completed"
               : item.status,
@@ -434,7 +491,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
               : summaryPreview(detail.summaryDocument),
         };
       }),
-    }), { requirePersistence });
+    }), { requirePersistence, readLatest });
   }
 
   function saveReportChange(transform: (previous: MeetingDetailRecord) => MeetingDetailRecord, message: string) {
@@ -577,6 +634,71 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     return true;
   }
 
+  function recordSummary(previous: MeetingDetailRecord, document: string, generated = false) {
+    return {
+      ...previous,
+      summaryDocument: document,
+      summaryRevision: previous.summaryRevision + 1,
+      summarySourceTranscriptRevision: generated
+        ? previous.transcriptRevision
+        : previous.summarySourceTranscriptRevision,
+    };
+  }
+
+  function reviewProposal(id: string) {
+    editorNavigation.guard(() => {
+      const proposal = meetingChats.flatMap(conversation => conversation.messages).find(message => message.id === id);
+      if (!proposal?.summaryProposal?.trim()) return;
+      setReview({
+        id, state: proposal.summaryProposalState ?? "draft", version: "proposed",
+        baseRevision: details.summaryRevision, baseDocument: details.summaryDocument,
+        proposalDocument: proposal.summaryProposal,
+      });
+      changeTab("summary");
+    });
+  }
+
+  function finishProposal(state: Extract<ProposalState, "applied" | "discarded">) {
+    if (!activeReview || reviewedRevision === undefined || (state === "applied" && !canApplyReview)) return;
+    const selected = activeReview;
+    const document = reviewedRevision;
+    function markProposal(workspace: WorkspaceV2) {
+      let changed = false;
+      const conversations = workspace.conversations.map(conversation => {
+        const scope = conversation.context;
+        if (scope.type !== "meeting" || scope.meetingIds.length !== 1 || scope.meetingIds[0] !== meeting.id) return conversation;
+        return { ...conversation, messages: conversation.messages.map(message => {
+          if (message.id !== selected.id || (message.summaryProposalState ?? "draft") !== selected.state ||
+              message.summaryProposal !== selected.proposalDocument) return message;
+          changed = true;
+          return { ...message, summaryProposalState: state };
+        }) };
+      });
+      if (!changed) throw new Error("Proposal unavailable");
+      return { ...workspace, conversations };
+    }
+
+    try {
+      if (state === "applied") {
+        let saved = false;
+        changeDetails(previous => {
+          if (previous.summaryRevision !== selected.baseRevision || previous.summaryDocument !== selected.baseDocument) {
+            throw new Error("Summary changed while reviewing");
+          }
+          saved = true;
+          return recordSummary(previous, document);
+        }, true, workspace => {
+          if (!saved) throw new Error("Meeting unavailable");
+          return markProposal(workspace);
+        }, { readLatest: true });
+      } else update(markProposal, { requirePersistence: true });
+      setReview(undefined);
+      notify(state === "applied" ? "Changes applied to summary." : "Your saved summary remains unchanged.");
+    } catch {
+      notify(state === "applied" ? "Could not apply this revision. Review the latest saved summary and try again." : "Could not discard this revision. Try again.");
+    }
+  }
+
   function saveSummary(document: string, generated = false, requirePersistence = false) {
     let saved = false;
     changeDetails((previous) => {
@@ -586,14 +708,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         throw new Error("summary changed");
       }
       saved = true;
-      return {
-        ...previous,
-        summaryDocument: document,
-        summaryRevision: previous.summaryRevision + 1,
-        summarySourceTranscriptRevision: generated
-          ? previous.transcriptRevision
-          : previous.summarySourceTranscriptRevision,
-      };
+      return recordSummary(previous, document, generated);
     }, requirePersistence);
     if (!saved && requirePersistence) throw new Error("meeting unavailable");
     closeSummaryEditor();
@@ -665,66 +780,72 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     </p>
   );
 
-  function openAssistant(mode: MeetingIntent) {
+  function openAssistant(mode: MeetingIntent, trigger: HTMLButtonElement) {
+    assistantEntry.current = trigger;
     setIntent(mode);
     setOpen(true);
+    if (open) assistantHeading.current?.focus({ preventScroll: true });
   }
 
-  const assistant = (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
-      {intent === "clarify" && (
-        <div className="max-h-[48%] shrink-0 overflow-y-auto p-0.5">
-          {pending[0] ? (
-            <Clarification
-              key={pending[0].id}
-              item={pending[0]}
-              transcript={details.transcript}
-              speakerName={speakerName}
-              onSource={openSource}
-              onAnswer={(item) => {
-                changeDetails((previous) => ({
-                  ...previous,
-                  clarifications: previous.clarifications.map((record) =>
-                    record.id === item.id ? item : record,
-                  ),
-                }));
-                notify(
-                  item.status === "skipped"
-                    ? "Clarification skipped."
-                    : "Clarification saved locally.",
-                );
-              }}
-            />
-          ) : (
-            <p className="rounded-md border p-3 text-sm text-muted-foreground">
-              No pending clarifications for this meeting.
-            </p>
-          )}
-        </div>
-      )}
-      <ConversationView
-        key={meeting.id}
-        id={savedChat?.id}
-        context={{
-          type: "meeting",
-          meetingIds: [meeting.id],
-          collectionIds: [],
-        }}
-        meetingIntent={intent}
-        showExpand
-        onCreated={setConversationId}
-        onSummaryProposal={setProposed}
-        onTranscriptSource={(meetingId, segmentId) => {
-          if (meetingId !== meeting.id) return false;
-          openSource(segmentId);
-          return true;
-        }}
-      />
-    </div>
+  function closeAssistant() {
+    setOpen(false);
+    requestAnimationFrame(() => {
+      const trigger = assistantEntry.current;
+      if (trigger?.isConnected && trigger.getClientRects().length) {
+        trigger.focus({ preventScroll: true });
+      } else {
+        assistantAsk.current?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function focusAssistantComposer() {
+    requestAnimationFrame(() => {
+      assistantHeading.current?.closest("[data-assistant-meeting]")
+        ?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+    });
+  }
+
+  function selectAssistantConversation(id: string) {
+    const conversation = meetingChats.find(item => item.id === id);
+    if (!conversation) return;
+    const mode = conversation.meetingIntent ?? "legacy";
+    setIntent(mode);
+    setSelectedConversations(previous => ({ ...previous, [mode]: id }));
+    if (mode === "ask" && id !== currentChats[0]?.id) {
+      const now = new Date().toISOString();
+      update(workspace => ({
+        ...workspace,
+        conversations: workspace.conversations.map(item => item.id === id ? { ...item, updatedAt: now } : item),
+      }));
+    }
+  }
+
+  const clarification = intent === "clarification" && (
+    <ClarificationFlow
+      items={details.clarifications}
+      activeId={activeClarification}
+      setActiveId={setActiveClarification}
+      drafts={clarificationDrafts}
+      setDraft={(id, answer) => setClarificationDrafts(previous => ({ ...previous, [id]: answer }))}
+      participants={meeting.participants.map(personName)}
+      resolveSource={citationSource}
+      onSource={openSource}
+      onAnswer={(item) => changeDetails(previous => ({
+        ...previous,
+        clarifications: previous.clarifications.map(record => record.id === item.id ? item : record),
+      }))}
+      generating={chatStatus?.phase === "generating"}
+      onGenerate={() => {
+        const id = chat.send("Generate a revised summary from confirmed clarifications.", "clarification", savedChat, true);
+        if (id) setSelectedConversations(previous => ({ ...previous, clarification: id }));
+      }}
+      onFinish={closeAssistant}
+    />
   );
 
   return (
-    <div className="flex h-full min-h-0 min-w-0">
+    <div ref={workspace} className="flex h-full min-h-0 min-w-0">
       <div
         ref={meetingScroll}
         data-meeting-scroll
@@ -746,7 +867,8 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       size="compact"
                       className="shadow-none"
                       aria-expanded={open}
-                      onClick={() => openAssistant("ask")}
+                      ref={assistantAsk}
+                      onClick={(event) => openAssistant("ask", event.currentTarget)}
                     >
                       <MessageCircle />
                       Ask AI
@@ -919,8 +1041,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       metricAnalysis={meeting.id === "meeting-1" ? designMetricAnalysis : undefined}
                       reports={reports}
                       onAction={openAction}
-                      onSource={openSource}
-                      sourceTimestamp={(segmentId) => transcriptById.get(segmentId)?.startSeconds}
+                      onSource={openCitation}
+                      resolveSource={citationSource}
+                      activeSourceId={playback.source}
+                      active={tab === "insights"}
                       notify={notify}
                       onGenerateReport={(requestedMeetingId, consultantId) =>
                         requestedMeetingId === meeting.id && queueReport(consultantId)
@@ -1005,6 +1129,25 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       save={saveTranscriptChanges}
                     />
                   );
+                if (activeReview) {
+                  return (
+                    <div className="space-y-5">
+                      <SummaryReviewToolbar version={activeReview.version}
+                        setVersion={(version) => setReview({ ...activeReview, version })}
+                        historical={historicalReview}
+                        onApply={canApplyReview ? () => finishProposal("applied") : undefined}
+                        onDismiss={() => historicalReview ? setReview(undefined) : finishProposal("discarded")} />
+                      <SummaryPreviewNotice version={activeReview.version} />
+                      {reviewDocument ? (
+                        <DocumentContent document={reviewDocument} renderReference={renderReadReference} />
+                      ) : (
+                        <MeetingDocument content={reviewMarkdown} onAction={openAction}
+                          renderSource={(id, label, origin) =>
+                            renderReadReference({ href: "#transcript-" + id, label, markdown: "" }, origin)} />
+                      )}
+                    </div>
+                  );
+                }
                 if (summaryDraft && editorDocument) {
                   return (
                     <DocumentEditor
@@ -1028,7 +1171,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <Button
                           variant="soft"
-                          onClick={() => openAssistant("customize")}
+                          onClick={(event) => openAssistant("refine-summary", event.currentTarget)}
                         >
                           <Sparkles />
                           Refine summary
@@ -1040,7 +1183,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                                 variant="soft"
                                 softTone="amber"
                                 aria-label={`Clarify, ${pending.length} pending ${pending.length === 1 ? "item" : "items"}`}
-                                onClick={() => openAssistant("clarify")}
+                                onClick={(event) => openAssistant("clarification", event.currentTarget)}
                               >
                                 <MessageCircleQuestion className="size-4" />
                                 Clarify
@@ -1061,13 +1204,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                           </Tooltip>
                         ) : (
                           details.clarifications.length > 0 && (
-                            <span className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
-                              <CircleCheck
-                                aria-hidden="true"
-                                className="size-4 shrink-0"
-                              />
-                              Clarification completed
-                            </span>
+                            <Button variant="secondary" size="compact" className="bg-muted shadow-none"
+                              onClick={(event) => openAssistant("clarification", event.currentTarget)}>
+                              <MessageCircleQuestion className="size-4" /> Clarify
+                            </Button>
                           )
                         )}
                       </div>
@@ -1148,45 +1288,41 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           )}
         </PageContainer>
       </div>
-      {wide ? (
-        open && (
-          <aside
-            aria-label="Meeting AI Assistant"
-            className="flex w-[clamp(19rem,26vw,25rem)] shrink-0 flex-col border-l bg-sidebar"
-          >
-            <div className="flex items-start justify-between gap-3 border-b px-4 py-4">
-              <div>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <Sparkles className="size-4 text-(--assistant-accent)" />
-                  AI Assistant
-                </h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  This meeting · Demo responses
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close assistant"
-                onClick={() => setOpen(false)}
-              >
-                <X />
-              </Button>
-            </div>
-            {assistant}
-          </aside>
-        )
-      ) : (
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetContent className="w-full gap-0 sm:max-w-[420px]">
-            <SheetHeader className="border-b">
-              <SheetTitle>AI Assistant</SheetTitle>
-              <SheetDescription>This meeting · Demo responses</SheetDescription>
-            </SheetHeader>
-            {assistant}
-          </SheetContent>
-        </Sheet>
-      )}
+      <MeetingAssistantPanel
+        open={open && (!activeReview || assistantLayout.docked)}
+        onClose={closeAssistant}
+        heading={assistantHeading}
+        meeting={meeting}
+        intent={intent}
+        layout={assistantLayout}
+        conversations={meetingChats}
+        conversationHref={intent === "ask" && savedChat && !chatDraft.trim() && !chatStatus ? "/chat/" + savedChat.id : undefined}
+        onSelectChat={selectAssistantConversation}
+        onNewChat={() => {
+          setSelectedConversations(previous => ({ ...previous, ask: null }));
+          focusAssistantComposer();
+        }}
+      >
+        <MeetingChat
+          key={chatKey}
+          chat={chat}
+          conversation={savedChat}
+          intent={intent}
+          draft={chatDraft}
+          setDraft={(draft) => setChatDrafts(previous => ({ ...previous, [chatKey]: draft }))}
+          onSelectChat={(id) => {
+            setSelectedConversations(previous => ({ ...previous, [intent]: id }));
+            focusAssistantComposer();
+          }}
+          scrollPositions={conversationScroll}
+          contextContent={clarification}
+          resolveSource={citationSource}
+          onSource={openSource}
+          onSummaryProposal={reviewProposal}
+          reviewingId={reviewId}
+          notify={notify}
+        />
+      </MeetingAssistantPanel>
       <DiscardChangesDialog
         description={actionEditor
           ? "Your changes to this action item will not be saved."
@@ -1196,6 +1332,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         open={editorNavigation.confirming}
         cancel={editorNavigation.cancel}
         discard={editorNavigation.discard}
+        preserveNavigationFocusOnDiscard={activeSourceVisit?.readingPosition.type === "consultant-report"}
       />
       {share && (
         <ShareMeeting
@@ -1218,15 +1355,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           }
         />
       )}
-      {proposed && (
-        <ConfirmDialog
-          title="Apply proposed summary?"
-          description="Replace the current summary with the proposed draft."
-          action="Apply summary"
-          close={() => setProposed(null)}
-          onConfirm={() => editorNavigation.guard(() => saveSummary(proposed))}
-        />
-      )}
+
     </div>
   );
 }

@@ -37,15 +37,19 @@ export function ConversationView({
   const { data, ready, update } = useWorkspace();
   const [active, setActive] = useState(id);
   const [input, setInput] = useState("");
+  const conversation = data.conversations.find((c) => c.id === active);
+  const taskMeetingId = !meetingIntent && (conversation?.meetingIntent === "refine-summary" ||
+    conversation?.meetingIntent === "clarification") ? conversation.context.meetingIds[0] : undefined;
+  const replyIntent = meetingIntent ?? (conversation?.meetingIntent === "ask" ? "ask" : undefined);
   const suggested =
-    meetingIntent === "customize"
+    replyIntent === "refine-summary"
       ? [
           "Rewrite as an executive brief",
           "Make the summary more concise",
           "Focus on key decisions",
           "Extract follow-up actions",
         ]
-      : meetingIntent
+      : replyIntent
         ? [
             "What were the key decisions?",
             "What are the follow-up actions?",
@@ -53,13 +57,12 @@ export function ConversationView({
           ]
         : prompts;
   const bottom = useRef<HTMLDivElement>(null);
-  const conversation = data.conversations.find((c) => c.id === active);
   const messages = conversation?.messages ?? [];
   useEffect(() => {
     if (messages.length) bottom.current?.scrollIntoView({ block: "nearest" });
   }, [messages.length]);
   function send(text: string) {
-    if (!text.trim() || !ready) return;
+    if (!text.trim() || !ready || taskMeetingId) return;
     const conversationId = active ?? crypto.randomUUID();
     const now = new Date().toISOString();
     update((d) => {
@@ -76,7 +79,7 @@ export function ConversationView({
               )
             : true,
       );
-      const scopedMeeting = meetingIntent ? meetings[0] : undefined;
+      const scopedMeeting = replyIntent ? meetings[0] : undefined;
       if (!scopedMeeting && /action|outstanding/i.test(text))
         meetings = meetings.filter((m) => m.status === "Needs Clarification");
       if (!scopedMeeting && /week/i.test(text)) {
@@ -100,8 +103,8 @@ export function ConversationView({
           role === "assistant" ? references.map((m) => m.id) : [],
       });
       const result =
-        scopedMeeting && meetingIntent
-          ? meetingReply(scopedMeeting, text, meetingIntent)
+        scopedMeeting && replyIntent
+          ? meetingReply(scopedMeeting, text, replyIntent)
           : undefined;
       const added = [
         message("user", text.trim()),
@@ -117,6 +120,7 @@ export function ConversationView({
         },
       ];
       const next = {
+        ...existing,
         id: conversationId,
         title: existing?.title ?? text.trim().slice(0, 80),
         context: scope,
@@ -153,21 +157,21 @@ export function ConversationView({
         </Button>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto p-1">
-        {(!messages.length || meetingIntent === "customize") && (
+        {(messages.length === 0 && !taskMeetingId && replyIntent !== "clarification") && (
           <div className="space-y-4 py-4">
             <h2 className="text-xl font-semibold">
-              {meetingIntent === "customize"
+              {replyIntent === "refine-summary"
                 ? "Customize the summary"
                 : conversation && !messages.length
                   ? "No saved messages"
                   : "What would you like to know?"}
             </h2>
             <p className="text-sm text-muted-foreground">
-              {meetingIntent === "customize"
+              {replyIntent === "refine-summary"
                 ? "Generate a proposed draft and review it before applying."
                 : conversation
                   ? "This conversation has no saved messages. Start an exchange below."
-                  : meetingIntent
+                  : replyIntent
                     ? "Ask about this meeting, its decisions or its next steps."
                     : "Ask about your meetings, decisions and next steps."}
             </p>
@@ -246,14 +250,19 @@ export function ConversationView({
         </div>
         <div ref={bottom} />
       </div>
-      <form
+      {taskMeetingId ? (
+        <div className="mt-4 border-t pt-4 text-sm text-muted-foreground">
+          Continue this task in the meeting’s AI Assistant.{" "}
+          <Link href={"/meetings/" + taskMeetingId} className="underline underline-offset-2">Open meeting</Link>
+        </div>
+      ) : <form
         className="mt-4 flex gap-2 border-t pt-4"
         onSubmit={(e) => {
           e.preventDefault();
           send(input);
         }}
       >
-        {meetingIntent ? (
+        {replyIntent ? (
           <textarea
             aria-label="Message assistant"
             className="min-w-0 flex-1 resize-y rounded-md border border-input bg-background p-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring"
@@ -288,7 +297,7 @@ export function ConversationView({
         >
           <ArrowUp />
         </Button>
-      </form>
+      </form>}
     </div>
   );
   function datalink(ref: string) {
