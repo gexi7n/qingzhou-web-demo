@@ -24,6 +24,12 @@ try {
   const stop = button("Stop response", panel);
   const retry = button("Retry response", panel);
   const questions = panel.getByRole("region", { name: "Suggested questions" });
+  async function checkMessageAuthor(scope) {
+    const author = scope.getByText("Qingzhou", { exact: true });
+    await author.locator("svg.lucide-sparkles[aria-hidden=true]").waitFor();
+    const heading = panel.getByRole("heading", { name: "AI Assistant", exact: true });
+    assert.equal(await heading.locator("..").locator("svg").count(), 0);
+  }
   const records = () => page.evaluate(() => JSON.parse(localStorage.getItem("qingzhou.workspace.v1")).conversations);
   const summary = () => page.evaluate(() => JSON.parse(localStorage.getItem("qingzhou.workspace.v1"))
     .meetings.find(meeting => meeting.id === "meeting-1").detail.summaryDocument);
@@ -104,6 +110,7 @@ try {
   await page.getByRole("status").getByText("Response copied.", { exact: true }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^- /);
   await button(/^Transcript source 1 · /, reply).waitFor();
+  await checkMessageAuthor(reply);
 
   const beforeSummary = await summary();
   await input.fill("Keep this draft across tasks");
@@ -112,6 +119,7 @@ try {
   assert.equal(await panel.getByRole("heading", { name: "Ask about this meeting", exact: true }).count(), 0);
   assert.equal(await questions.count(), 0);
   await panel.locator("header").getByText("Clarification", { exact: true }).waitFor();
+  await checkMessageAuthor(panel.getByRole("region", { name: "Meeting clarification", exact: true }));
   await panel.locator('[data-chat-context="clarification"] .lucide-message-circle-question').waitFor();
   assert.equal(await input.inputValue(), "");
   assert.equal(await thread.getByText("Show the follow-up actions", { exact: true }).count(), 0);
@@ -138,6 +146,7 @@ try {
   assert.equal(await button("Review changes", panel).count(), 0);
   await button("Refine summary").click();
   await button("Review changes", panel).waitFor();
+  await checkMessageAuthor(thread.getByRole("article", { name: "Qingzhou response" }).filter({ has: button("Review changes", page) }));
   assert.equal(await thread.getByText("Explain the pilot term", { exact: true }).count(), 0);
   assert.equal(await openInChats.count(), 0);
   const typed = (await records()).filter(item => item.context.meetingIds[0] === "meeting-1");

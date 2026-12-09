@@ -263,6 +263,18 @@ const editingSegments: TranscriptSegment[] = [
   },
 ];
 
+const previewSegments: TranscriptSegment[] = [
+  {
+    ...editingSegments[0],
+    text: "Let's review the prototype before the customer walkthrough. " +
+      "Start with the recording controls and follow the meeting into the transcript. " +
+      "Check that the original speaker and timestamp are visible when the reader opens a source. " +
+      "The reader should be able to return to the same place in the summary after reading the complete passage. " +
+      "Bring any remaining accessibility questions to the design handoff.",
+  },
+  editingSegments[1],
+];
+
 export function SourceCitationExample() {
   const [selected, setSelected] = useState(editingSegments[1].id);
   const [excerpt, setExcerpt] = useState<TranscriptSegment | null>(null);
@@ -292,7 +304,7 @@ export function SourceCitationExample() {
           tabIndex={-1}
         >
           Review the prototype and accessibility feedback
-          {editingSegments.map((line, index) => (
+          {previewSegments.map((line, index) => (
             <span key={line.id} data-summary-citation={line.id}>
               <SourceCitation
                 source={{ ...line, speaker: people[index] }}
@@ -319,6 +331,7 @@ export function SourceCitationExample() {
 }
 
 export function TranscriptEditingExample() {
+  const [narrow, setNarrow] = useState(false);
   const [segments, setSegments] = useState(editingSegments);
   const [draft, setDraft] = useState<TranscriptDraft | null>(null);
   const [filters, setFilters] = useState<TranscriptFilters>({ query: "", speaker: "" });
@@ -327,7 +340,10 @@ export function TranscriptEditingExample() {
   const [notice, setNotice] = useState("");
 
   return (
-    <div className="space-y-3">
+    <div className={narrow ? "max-w-sm space-y-3" : "space-y-3"}>
+      <Button type="button" variant="outline" size="compact" aria-pressed={narrow} onClick={() => setNarrow(!narrow)}>
+        Narrow layout
+      </Button>
       <p className="text-sm text-muted-foreground">
         Choose Edit transcript, change a segment, then try Cancel or Save changes.
         This example stores its edits locally in the gallery.
@@ -936,7 +952,7 @@ export function MeetingHealthStatesExample() {
           </Button>
         ))}
       </div>
-      <MeetingHealthState status={status} health={exampleHealth} metricAnalysis={exampleMetricAnalysis}
+      <MeetingHealthState status={status} health={exampleHealth}
         onGenerate={() => {
           setStatus("generating");
           setRunning(true);

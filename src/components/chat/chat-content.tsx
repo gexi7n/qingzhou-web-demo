@@ -66,6 +66,15 @@ export function UserMessage({ content }: { content: string }) {
   return <div aria-label="Your message" className="ml-auto max-w-[90%] rounded-xl bg-muted p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{content}</div>;
 }
 
+export function AssistantMessageAuthor() {
+  return (
+    <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+      <Sparkles aria-hidden className="size-3.5 text-ai-soft-foreground" />
+      Qingzhou
+    </div>
+  );
+}
+
 export function AssistantMessage({ content, children, renderReference, onCopy }: {
   content: string;
   children?: ReactNode;
@@ -75,10 +84,7 @@ export function AssistantMessage({ content, children, renderReference, onCopy }:
   const document = useMemo(() => prepareReadingDocument(content), [content]);
   return (
     <article aria-label="Qingzhou response" className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <Sparkles aria-hidden className="size-3.5 text-ai-soft-foreground" />
-        Qingzhou
-      </div>
+      <AssistantMessageAuthor />
       {document
         ? <DocumentContent document={document} renderReference={renderReference} />
         : <p className="text-sm leading-[1.7] whitespace-pre-wrap">{content}</p>}

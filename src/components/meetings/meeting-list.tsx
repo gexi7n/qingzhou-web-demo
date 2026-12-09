@@ -1,5 +1,5 @@
 "use client";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Clock3, FolderClosed } from "lucide-react";
@@ -10,6 +10,37 @@ import { MeetingActions } from "./meeting-actions";
 import { ParticipantAvatars } from "./participant-avatars";
 import { StatusBadge } from "./status-badge";
 import type { Meeting } from "@/types";
+
+export function MeetingRowMetadata({ time, minutes, collections, avatars }: {
+  time: string; minutes: number; collections: { name: string }[]; avatars: ReactNode;
+}) {
+  const folder = collections[0];
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <Clock3 className="size-3.5" />
+        {time}
+        <span aria-hidden>·</span>
+        {minutes} min
+      </span>
+      {folder && (
+        <span
+          title={collections.map((c) => c.name).join(", ")}
+          className="inline-flex max-w-full items-center gap-1.5 @xl/row:border-l @xl/row:pl-2"
+        >
+          <FolderClosed className="size-3.5 shrink-0" />
+          <span className="truncate">
+            {folder.name}
+            {collections.length > 1 ? " +" + (collections.length - 1) : ""}
+          </span>
+        </span>
+      )}
+      <span className="relative z-[1] inline-flex shrink-0 items-center @xl/row:border-l @xl/row:pl-2">
+        {avatars}
+      </span>
+    </div>
+  );
+}
 
 function MeetingItem({ m }: { m: Meeting }) {
   const path = usePathname();
@@ -23,9 +54,8 @@ function MeetingItem({ m }: { m: Meeting }) {
       (x) => x.meetingId === m.id && x.collectionId === c.id,
     ),
   );
-  const folder = collections[0];
   return (
-    <article className="relative flex min-w-0 items-start gap-3 p-4 transition-colors hover:bg-muted/50 focus-within:bg-muted/50">
+    <article className="@container/row relative flex min-w-0 items-start gap-3 p-4 transition-colors hover:bg-muted/50 focus-within:bg-muted/50">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="min-w-0 text-sm leading-5 font-medium">
@@ -48,29 +78,8 @@ function MeetingItem({ m }: { m: Meeting }) {
         >
           {m.summary}
         </p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Clock3 className="size-3.5" />
-            {timeLabel(m.start)}
-            <span aria-hidden>·</span>
-            {m.minutes} min
-          </span>
-          {folder && (
-            <span
-              title={collections.map((c) => c.name).join(", ")}
-              className="inline-flex max-w-full items-center gap-1.5 border-l pl-2"
-            >
-              <FolderClosed className="size-3.5 shrink-0" />
-              <span className="truncate">
-                {folder.name}
-                {collections.length > 1 ? " +" + (collections.length - 1) : ""}
-              </span>
-            </span>
-          )}
-          <span className="relative z-[1] inline-flex items-center border-l pl-2">
-            <ParticipantAvatars ids={m.participants} />
-          </span>
-        </div>
+        <MeetingRowMetadata time={timeLabel(m.start)} minutes={m.minutes} collections={collections}
+          avatars={<ParticipantAvatars ids={m.participants} />} />
       </div>
       <MeetingActions meeting={m} />
     </article>

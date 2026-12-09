@@ -42,6 +42,7 @@ import {
 import {
   FavoriteExample,
   MetadataExamples,
+  MobileMeetingsExample,
   PageHeaderExamples,
   ToolbarExamples,
 } from "./patterns";
@@ -108,6 +109,7 @@ const categories = [
         title: "Transcript editing",
         Example: TranscriptEditingExample,
       },
+      { id: "mobile-meetings", title: "Mobile meeting filters and metadata", Example: MobileMeetingsExample },
       { id: "page-header", title: "Page header", Example: PageHeaderExamples },
       { id: "favorite", title: "Favorite button", Example: FavoriteExample },
       {

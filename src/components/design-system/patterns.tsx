@@ -2,7 +2,6 @@
 
 import {
   ChevronDown,
-  CircleCheck,
   FolderClosed,
   MessageCircleQuestion,
   Plus,
@@ -12,6 +11,8 @@ import {
 import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-layout";
 import { ParticipantAvatarGroup } from "@/components/meetings/participant-avatars";
+import { MeetingsToolbar, defaultFilters } from "@/components/meetings/meetings-toolbar";
+import { MeetingRowMetadata } from "@/components/meetings/meeting-list";
 import { FavoriteButton } from "@/components/shared/favorite-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -123,13 +124,16 @@ export function ToolbarExamples() {
                   </Button>
                 ) : (
                   items.length > 0 && (
-                    <span className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
-                      <CircleCheck
-                        aria-hidden="true"
-                        className="size-4 shrink-0"
-                      />
-                      Clarification completed
-                    </span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="compact"
+                      className="bg-muted shadow-none"
+                      onClick={() => setAction("Clarify")}
+                    >
+                      <MessageCircleQuestion className="size-4" />
+                      Clarify
+                    </Button>
                   )
                 )}
               </div>
@@ -183,7 +187,7 @@ export function MetadataExamples() {
                     <PopoverTrigger asChild>
                       <button
                         type="button"
-                        className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground"
+                        className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:outline-hidden focus-visible:underline focus-visible:decoration-dotted focus-visible:decoration-2 focus-visible:underline-offset-2"
                         aria-label={`Collections: ${meetingCollections[0]} +${meetingCollections.length - 1}`}
                       >
                         <FolderClosed className="size-3.5 shrink-0" />
@@ -218,6 +222,21 @@ export function MetadataExamples() {
           </div>
         ))}
       </dl>
+    </div>
+  );
+}
+
+export function MobileMeetingsExample() {
+  const [filters, setFilters] = useState(defaultFilters);
+  const collections = [
+    { id: "research", name: "Research" },
+    { id: "design", name: "Product and design reviews" },
+  ];
+  return (
+    <div className="@container/row max-w-sm space-y-4">
+      <MeetingsToolbar value={filters} change={setFilters} scoped={false} collections={collections} />
+      <MeetingRowMetadata time="2:00 PM" minutes={45} collections={collections}
+        avatars={<ParticipantAvatarGroup participants={participants} />} />
     </div>
   );
 }

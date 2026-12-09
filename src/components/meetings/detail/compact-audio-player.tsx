@@ -11,6 +11,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { IconActionButton } from "@/components/shared/icon-action-button";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@/components/ui/tooltip";
 import { formatPlayback } from "@/lib/meeting-detail";
 
+const demoDescription = "Simulated playback. No audio track is available.";
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 // Tabler Icons (MIT), Copyright (c) 2020-2026 Paweł Kuna.
@@ -51,7 +53,7 @@ function SeekButton({
   return (
     <IconActionButton
       label={direction + " 15 seconds"}
-      className="text-foreground"
+      className="text-foreground @max-md:size-10"
       disabled={disabled}
       onClick={onClick}
     >
@@ -130,8 +132,8 @@ export function CompactAudioPlayer({
       aria-label="Demo playback simulation"
       className="@container rounded-lg bg-muted px-3 py-2.5"
     >
-      <div className="flex min-h-10 flex-wrap items-center gap-2">
-        <div className="flex shrink-0 items-center gap-2">
+      <div className="flex min-h-10 flex-wrap items-center gap-2 @max-md:grid @max-md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @max-md:gap-x-0 @max-md:gap-y-0">
+        <div className="flex shrink-0 items-center gap-2 @max-md:col-start-2 @max-md:row-start-3 @max-md:gap-1">
           <SeekButton
             direction="Rewind"
             disabled={!duration}
@@ -140,7 +142,7 @@ export function CompactAudioPlayer({
           <Button
             type="button"
             size="icon"
-            className="rounded-full"
+            className="rounded-full @max-md:size-11"
             disabled={!duration}
             aria-label={playback ? "Pause simulation" : "Play simulation"}
             onClick={() => (playback ? pause() : play())}
@@ -157,9 +159,9 @@ export function CompactAudioPlayer({
             onClick={() => seek(Math.min(duration, position + 15))}
           />
         </div>
-        <div className="flex min-w-0 basis-full items-center gap-2 @md:flex-1">
+        <div className="flex min-w-0 basis-full items-center gap-2 @md:flex-1 @max-md:contents">
           <span
-            className="shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+            className="@max-md:col-start-1 @max-md:row-start-2 @max-md:text-left shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums"
             style={{ width: timeWidth }}
           >
             {elapsedLabel}
@@ -171,7 +173,7 @@ export function CompactAudioPlayer({
             value={[position]}
             disabled={!duration}
             onValueChange={([seconds]) => seek(seconds)}
-            className="relative flex h-8 min-w-0 flex-1 touch-none cursor-pointer items-center select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+            className="relative flex h-8 min-w-0 flex-1 @max-md:col-span-full @max-md:row-start-1 @max-md:h-10 touch-none cursor-pointer items-center select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
           >
             <Slider.Track className="relative h-1 flex-1 overflow-hidden rounded-full bg-border">
               <Slider.Range className="absolute h-full rounded-full bg-primary" />
@@ -183,14 +185,14 @@ export function CompactAudioPlayer({
             />
           </Slider.Root>
           <span
-            className="shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+            className="@max-md:col-start-3 @max-md:row-start-2 @max-md:justify-self-end shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums"
             style={{ width: timeWidth }}
           >
             {durationLabel}
           </span>
           <Separator
             orientation="vertical"
-            className="data-[orientation=vertical]:h-4"
+            className="data-[orientation=vertical]:h-4 @max-md:hidden"
           />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -199,7 +201,7 @@ export function CompactAudioPlayer({
                 variant="ghost"
                 size="compact"
                 aria-label={`Playback speed: ${speed}×`}
-                className="w-[72px] shrink-0 gap-1 px-2 tabular-nums has-[>svg]:px-2"
+                className="@max-md:col-start-3 @max-md:row-start-3 @max-md:h-10 @max-md:w-14 @max-md:justify-self-end w-[72px] shrink-0 gap-1 px-2 tabular-nums has-[>svg]:px-2"
               >
                 <span className="flex-1 text-center">{speed}×</span>
                 <ChevronDown className="size-3 text-muted-foreground" />
@@ -219,6 +221,19 @@ export function CompactAudioPlayer({
             </DropdownMenuContent>
           </DropdownMenu>
           {showDemoInfo && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="ghost" size="compact" aria-label="Demo playback information"
+                  className="col-start-1 row-start-3 h-10 justify-self-start gap-1 px-1 text-xs text-muted-foreground has-[>svg]:px-1 @md:hidden">
+                  <span className="@max-2xs:sr-only">Demo</span><Info className="size-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" collisionPadding={12} aria-label="Demo playback information" className="w-56 text-sm">
+                {demoDescription}
+              </PopoverContent>
+            </Popover>
+          )}
+          {showDemoInfo && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -226,14 +241,14 @@ export function CompactAudioPlayer({
                   variant="ghost"
                   size="compact"
                   aria-label="Demo playback information"
-                  className="px-1.5 text-xs text-muted-foreground has-[>svg]:px-1.5"
+                  className="@max-md:hidden px-1.5 text-xs text-muted-foreground has-[>svg]:px-1.5"
                 >
                   Demo
                   <Info className="size-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                Simulated playback. No audio track is available.
+                {demoDescription}
               </TooltipContent>
             </Tooltip>
           )}

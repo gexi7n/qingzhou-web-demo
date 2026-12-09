@@ -190,7 +190,10 @@ export function MeetingHealthOverview({ health, metricAnalysis }: {
             ))}
           </div>
           {!metricAnalysis && health.assessment && (
-            <p className="mt-4 text-sm leading-[1.6] text-muted-foreground">{health.assessment}</p>
+            <div className="mt-4 space-y-2">
+              <h3 className="text-sm font-medium">Overall assessment</h3>
+              <p className="text-sm leading-[1.6] text-muted-foreground">{health.assessment}</p>
+            </div>
           )}
         </div>
       </div>

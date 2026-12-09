@@ -30,7 +30,14 @@ try {
   async function open(menuButton, item) {
     await menuButton.click();
     await menu(item).click();
-    await dialog.getByRole("heading", { name: item, exact: true }).and(page.locator(":focus")).waitFor();
+    const title = dialog.getByRole("heading", { name: item, exact: true });
+    await title.and(page.locator(":focus")).waitFor();
+    assert.equal(await title.evaluate(el => getComputedStyle(el).outlineStyle), "none");
+    assert(await dialog.locator("[data-export-scroll]").evaluate(body => {
+      const bounds = body.getBoundingClientRect();
+      const card = body.firstElementChild.getBoundingClientRect();
+      return body.scrollTop === 0 && card.top >= bounds.top && card.bottom <= bounds.bottom;
+    }), "Opening an export dialog should reveal the complete meeting context card");
   }
   async function download(expectedName) {
     const pending = page.waitForEvent("download");

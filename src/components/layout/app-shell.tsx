@@ -193,6 +193,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className={cn(
             "min-h-0 flex-1",
             meetingWorkspace ? "overflow-hidden" : "overflow-y-auto",
+            "max-sm:has-[[data-meetings-assistant-trigger]]:mb-[calc(4rem+env(safe-area-inset-bottom))]",
           )}
         >
           {meetingWorkspace ? (

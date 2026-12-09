@@ -20,7 +20,8 @@ export function AssistantPanel({ context }: { context?: ConversationContext }) {
       <SheetTrigger asChild>
         <Button
           variant="outline"
-          className="fixed right-5 bottom-5 z-20 h-11 gap-2 rounded-full px-5! font-semibold"
+          data-meetings-assistant-trigger
+          className="fixed right-5 bottom-5 max-sm:bottom-[calc(0.625rem+env(safe-area-inset-bottom))] max-sm:right-[max(1rem,env(safe-area-inset-right))] z-20 h-11 gap-2 rounded-full px-5! font-semibold"
         >
           <Sparkles className="text-(--assistant-accent)" />
           Ask AI

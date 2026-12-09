@@ -2,7 +2,7 @@
 
 import { CheckCircle2, MessageCircleQuestion } from "lucide-react";
 import { RadioGroup } from "radix-ui";
-import { useId } from "react";
+import { AssistantMessageAuthor } from "@/components/chat/chat-content";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ClarificationItem } from "@/types/meeting-detail";
@@ -51,10 +51,11 @@ type ClarificationProps = {
   generating?: boolean;
 };
 
-function ClarificationCard({ item, index, total, answer, setAnswer, participants, source, onSource, onPrevious, onAnswer }: {
+function ClarificationCard({ item, index, total, reviewed, answer, setAnswer, participants, source, onSource, onPrevious, onAnswer }: {
   item: ClarificationItem;
   index: number;
   total: number;
+  reviewed: number;
   answer: string;
   setAnswer: (value: string) => void;
   participants: string[];
@@ -66,14 +67,15 @@ function ClarificationCard({ item, index, total, answer, setAnswer, participants
   const suggestion = item.suggestedValues?.[0];
   const options = [...new Set([...(item.suggestedValues ?? []), ...(item.type === "speaker" ? participants : [])])];
   const label = item.type === "speaker" ? "Speaker name" : item.type === "term" ? "Replacement term" : "Confirmed decision";
-  const progressId = useId();
+  const progress = Math.round(reviewed / total * 100);
   return (
     <section aria-label="Active clarification" className="space-y-3 rounded-lg border p-3">
       <div className="space-y-2">
-        <p id={progressId} className="text-xs font-medium text-muted-foreground">Question {index + 1} of {total}</p>
-        <div role="progressbar" aria-labelledby={progressId} aria-valuemin={0} aria-valuenow={index + 1} aria-valuemax={total}
+        <p className="text-xs font-medium text-muted-foreground">Question {index + 1} of {total}</p>
+        <div role="progressbar" aria-label="Clarification review progress" aria-valuemin={0} aria-valuenow={progress} aria-valuemax={100}
+          aria-valuetext={`${progress}% · ${reviewed} of ${total} questions reviewed`}
           className="h-[3px] rounded-full bg-muted">
-          <div className="h-full rounded-full bg-primary" style={{ width: (index + 1) / total * 100 + "%" }} />
+          <div className="h-full rounded-full bg-primary" style={{ width: progress + "%" }} />
         </div>
       </div>
       <div className="space-y-1">
@@ -164,14 +166,15 @@ export function ClarificationFlow(props: ClarificationProps) {
     : items.find(item => item.id === activeId) ?? items.find(item => item.status === "pending");
   const index = active ? items.indexOf(active) : -1;
   const unresolved = items.filter(item => item.status !== "confirmed").length;
+  const reviewedItems = items.filter(item => item.status === "confirmed" || item.status === "skipped");
   const segmentId = active?.sourceSegmentIds.find(id => resolveSource(id));
   return (
     <section aria-label="Meeting clarification" className="space-y-3">
-      <p className="text-xs font-medium text-muted-foreground">Qingzhou</p>
+      <AssistantMessageAuthor />
       <p className="text-sm">
         {unresolved > 0 ? `I’ve identified ${unresolved} ${unresolved === 1 ? "detail that needs" : "details that need"} your confirmation to make the meeting summary more accurate.` : "All clarifications are confirmed."}
       </p>
-      {items.filter(item => item.status !== "pending" && item.id !== active?.id).map(item => (
+      {reviewedItems.filter(item => item.id !== active?.id).map(item => (
         <ClarificationResultCard key={item.id} item={item} onEdit={() => setActiveId(item.id)}
           onReopen={() => {
             onAnswer({ ...item, status: "pending", answer: undefined });
@@ -180,7 +183,7 @@ export function ClarificationFlow(props: ClarificationProps) {
           }} />
       ))}
       {active ? (
-        <ClarificationCard key={active.id} item={active} index={index} total={items.length} participants={props.participants}
+        <ClarificationCard key={active.id} item={active} index={index} total={items.length} reviewed={reviewedItems.length} participants={props.participants}
           source={segmentId ? resolveSource(segmentId) : undefined} onSource={() => { if (segmentId) onSource(segmentId); }}
           answer={drafts[active.id] ?? active.answer ?? ""} setAnswer={value => setDraft(active.id, value)}
           onPrevious={index > 0 ? () => setActiveId(items[index - 1].id) : undefined}

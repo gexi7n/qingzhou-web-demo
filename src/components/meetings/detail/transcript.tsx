@@ -186,7 +186,7 @@ export function Transcript({
     );
 
   return (
-    <div>
+    <div className="@container">
       <CompactAudioPlayer
         duration={duration}
         position={position}
@@ -198,16 +198,19 @@ export function Transcript({
         aria-label="Transcript toolbar"
         className={cn(
           "mt-4 flex flex-wrap items-center justify-between gap-2",
+          !editing && "@max-md:grid @max-md:grid-cols-[minmax(0,1fr)_auto]",
           (editing || sourceReturn) && "sticky top-0 z-20 bg-background py-1",
         )}
       >
         {!editing ? (
           <>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-md:contents">
               {sourceReturn && (
-                <SourceReturnButton {...sourceReturn} />
+                <div className="contents @max-md:col-span-full @max-md:block">
+                  <SourceReturnButton {...sourceReturn} />
+                </div>
               )}
-              <label className="relative min-w-0 w-[220px] max-w-full">
+              <label className="relative min-w-0 w-[220px] max-w-full @max-md:col-span-full @max-md:w-full">
                 <Search className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
                 <Input
                   type="search"
@@ -231,7 +234,7 @@ export function Transcript({
                         ? "Filter by speaker: " + speakerName(speaker)
                         : "Filter by speaker"
                     }
-                    className="min-w-0 max-w-full"
+                    className="min-w-0 max-w-full @max-md:justify-self-start"
                   >
                     <UsersRound />
                     <span className="truncate">
@@ -266,6 +269,7 @@ export function Transcript({
                   type="button"
                   variant="ghost"
                   size="compact"
+                  className="@max-md:order-last @max-md:col-span-full @max-md:justify-self-start"
                   onClick={() => setFilters({ query: "", speaker: "" })}
                 >
                   Clear filters
@@ -273,6 +277,7 @@ export function Transcript({
               )}
             </div>
             <IconActionButton
+              className="@max-md:justify-self-end"
               ref={editButton}
               label="Edit transcript"
               onClick={startEditing}

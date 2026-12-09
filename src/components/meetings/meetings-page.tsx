@@ -177,6 +177,7 @@ export function MeetingsPage({
       />
       <div className="mb-5 border-b pb-4">
         <MeetingsToolbar
+          collections={data.collections}
           value={filters}
           change={setFilters}
           scoped={!!collectionId}

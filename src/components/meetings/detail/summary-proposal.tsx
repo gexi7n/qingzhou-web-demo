@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { Check, FileText } from "lucide-react";
 import { ToggleGroup } from "radix-ui";
 import { Badge } from "@/components/ui/badge";
@@ -9,13 +10,20 @@ import type { ProposalState } from "@/lib/summary-proposal";
 
 export type SummaryVersion = "current" | "proposed";
 
+const subscribeToLocalTime = () => () => {};
+const serverTimeLabel = () => "";
+
 export function SummaryProposalCard({ state, createdAt, changes, onReview }: {
   state: ProposalState | "reviewing";
   createdAt: string;
   changes?: string[];
   onReview?: () => void;
 }) {
-  const date = new Date(createdAt);
+  const localTime = useSyncExternalStore(
+    subscribeToLocalTime,
+    () => Number.isFinite(Date.parse(createdAt)) ? timeLabel(createdAt) : "",
+    serverTimeLabel,
+  );
   const action = state === "draft" ? "Review changes"
     : state === "applied" ? "View proposal" : "Review again";
   return (
@@ -28,7 +36,7 @@ export function SummaryProposalCard({ state, createdAt, changes, onReview }: {
           <div className="min-w-0">
             <h3 className="text-sm font-medium">Proposed summary</h3>
             <p className="text-xs text-muted-foreground">
-              {!Number.isNaN(date.getTime()) && <time dateTime={createdAt}>{timeLabel(createdAt)} · </time>}Demo revision
+              {localTime && <time dateTime={createdAt}>{localTime} · </time>}Demo revision
             </p>
           </div>
         </div>

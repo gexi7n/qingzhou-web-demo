@@ -54,6 +54,30 @@ try {
       const actions = tab("Action Items");
       const transcript = tab("Transcript");
 
+      const collections = page.getByRole("button", { name: /^Collections:/ });
+      const membership = page.getByRole("dialog", { name: "Collections", exact: true });
+      await collections.click();
+      await membership.waitFor();
+      await collections.click();
+      await membership.waitFor({ state: "hidden" });
+      await collections.and(page.locator(":focus")).waitFor();
+      assert.equal((await appearance(collections)).decoration, "none");
+      assert.equal((await appearance(collections)).outline, "none");
+
+      const participants = page.getByRole("button", { name: /^\d+ participants?$/ });
+      await participants.focus();
+      await page.keyboard.press("Tab");
+      await collections.and(page.locator(":focus-visible")).waitFor();
+      assert.equal((await appearance(collections)).decorationStyle, "dotted");
+      assert.equal((await appearance(collections)).decoration, "underline");
+      await collections.press("Enter");
+      await membership.waitFor();
+      await page.keyboard.press("Escape");
+      await membership.waitFor({ state: "hidden" });
+      await collections.and(page.locator(":focus-visible")).waitFor();
+      assert.equal((await appearance(collections)).outline, "none");
+      assert.equal((await appearance(collections)).decoration, "underline");
+
       const active = await checkTab(summary);
       const idle = await appearance(insights);
       assert.equal(idle.background, "rgba(0, 0, 0, 0)");

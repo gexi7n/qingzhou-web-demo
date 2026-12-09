@@ -154,7 +154,7 @@ function ReadingCitation({ source, label, active, unavailableTimestamp, previewO
           <span className="min-w-0 break-words font-medium">{source.speaker.name}</span>
           <span className="ml-auto text-xs text-muted-foreground tabular-nums">{timestamp}</span>
         </div>
-        <p className="mt-3 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm">
+        <p className="mt-3 line-clamp-8 whitespace-pre-wrap text-sm leading-5 [overflow-wrap:anywhere]">
           {source.text}
         </p>
         <div className="mt-4 flex justify-end">

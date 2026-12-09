@@ -20,7 +20,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useWorkspace } from "@/providers/workspace";
+import { ActiveMeetingFilters, MobileMeetingFilters, toggleFolder } from "./mobile-meeting-filters";
 import { people } from "@/data/demo";
 import { statuses } from "@/types";
 
@@ -32,6 +32,7 @@ export const defaultFilters = {
   sort: "newest",
 };
 export type Filters = typeof defaultFilters;
+const statusChoices = statuses.map(status => ({ id: status, name: status }));
 function Choice({
   name,
   icon: Icon,
@@ -56,7 +57,9 @@ function Choice({
           size="compact"
           aria-label={name + (selected ? ": " + selected.name : "")}
           className={
-            "max-w-full shadow-none " + (value && !sort ? "bg-accent" : "")
+            "max-w-full shadow-none " + (sort
+              ? "@max-xl/filters:border-transparent @max-xl/filters:bg-transparent @max-xl/filters:hover:bg-muted"
+              : value ? "bg-accent" : "")
           }
         >
           <Icon className="text-muted-foreground" />
@@ -89,97 +92,99 @@ export function MeetingsToolbar({
   value,
   change,
   scoped,
+  collections,
 }: {
   value: Filters;
   change: (next: Filters) => void;
   scoped: boolean;
+  collections: { id: string; name: string }[];
 }) {
-  const { data } = useWorkspace();
+  const apply = (selection: Pick<Filters, "folder" | "person" | "status">) => change({ ...value, ...selection });
   const set = (key: keyof Filters, v: string) => change({ ...value, [key]: v });
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="relative min-w-40 flex-1 max-sm:basis-full">
-        <Search className="pointer-events-none absolute top-2.5 left-3 size-3.5 text-muted-foreground" />
-        <Input
-          aria-label="Search meetings"
-          placeholder="Search meetings…"
-          className="h-8 pl-8 text-[13px] shadow-none md:text-[13px]"
-          value={value.query}
-          onChange={(e) => set("query", e.target.value)}
-        />
-      </label>
-      {!scoped && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="compact">
-              <FolderClosed />
-              Collections
-              {value.folder ? " (" + value.folder.split(",").length + ")" : ""}
-              <ChevronDown className="size-3" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            {data.collections.map((c) => (
-              <DropdownMenuCheckboxItem
-                key={c.id}
-                onSelect={(event) => event.preventDefault()}
-                checked={value.folder.split(",").includes(c.id)}
-                onCheckedChange={(checked) => {
-                  const ids = value.folder.split(",").filter(Boolean);
-                  set(
-                    "folder",
-                    (checked
-                      ? [...ids, c.id]
-                      : ids.filter((id) => id !== c.id)
-                    ).join(","),
-                  );
-                }}
-              >
-                {c.name}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      <Choice
-        name="Participants"
-        icon={UsersRound}
-        value={value.person}
-        choices={people}
-        change={(v) => set("person", v)}
-      />
-      <Choice
-        name="Status"
-        icon={CircleDot}
-        value={value.status}
-        choices={statuses.map((s) => ({ id: s, name: s }))}
-        change={(v) => set("status", v)}
-      />
-      <div className="ml-auto">
-        <Choice
-          name="Sort by date"
-          sort
-          icon={
-            value.sort === "newest" ? ArrowDownWideNarrow : ArrowUpWideNarrow
-          }
-          value={value.sort}
-          choices={[
-            { id: "newest", name: "Newest first" },
-            { id: "oldest", name: "Oldest first" },
-          ]}
-          change={(v) => set("sort", v)}
-        />
+    <div className="@container/filters">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 @max-xl/filters:basis-full @xl/filters:min-w-40">
+          <Search className="pointer-events-none absolute top-2.5 left-3 size-3.5 text-muted-foreground" />
+          <Input
+            aria-label="Search meetings"
+            placeholder="Search meetings…"
+            className="h-8 pl-8 @max-xl/filters:pr-8 text-[13px] shadow-none md:text-[13px]"
+            value={value.query}
+            onChange={(e) => set("query", e.target.value)}
+          />
+          {value.query && <button type="button" aria-label="Clear search" onClick={() => set("query", "")}
+            className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted-foreground @xl/filters:hidden"><X className="size-4" /></button>}
+        </div>
+        <MobileMeetingFilters value={value} collections={collections} participants={people} statuses={statusChoices} scoped={scoped} apply={apply} />
+        <div className="hidden @xl/filters:contents">
+          {!scoped && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="compact">
+                  <FolderClosed />
+                  Collections
+                  {value.folder ? " (" + value.folder.split(",").length + ")" : ""}
+                  <ChevronDown className="size-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                {collections.map((c) => (
+                  <DropdownMenuCheckboxItem
+                    key={c.id}
+                    onSelect={(event) => event.preventDefault()}
+                    checked={value.folder.split(",").includes(c.id)}
+                    onCheckedChange={checked => set("folder", toggleFolder(value.folder, c.id, checked === true))}
+                  >
+                    {c.name}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <Choice
+            name="Participants"
+            icon={UsersRound}
+            value={value.person}
+            choices={people}
+            change={(v) => set("person", v)}
+          />
+          <Choice
+            name="Status"
+            icon={CircleDot}
+            value={value.status}
+            choices={statusChoices}
+            change={(v) => set("status", v)}
+          />
+        </div>
+        <div className="ml-auto">
+          <Choice
+            name="Sort by date"
+            sort
+            icon={
+              value.sort === "newest" ? ArrowDownWideNarrow : ArrowUpWideNarrow
+            }
+            value={value.sort}
+            choices={[
+              { id: "newest", name: "Newest first" },
+              { id: "oldest", name: "Oldest first" },
+            ]}
+            change={(v) => set("sort", v)}
+          />
+        </div>
+        {(value.query || value.person || value.folder || value.status) && (
+          <Button
+            variant="ghost"
+            size="compact"
+            className="@max-xl/filters:hidden"
+            onClick={() => change({ ...defaultFilters, sort: value.sort })}
+          >
+            <X />
+            Clear filters
+          </Button>
+        )}
+        <ActiveMeetingFilters value={value} collections={scoped ? [] : collections} participants={people} apply={apply} />
       </div>
-      {(value.query || value.person || value.folder || value.status) && (
-        <Button
-          variant="ghost"
-          size="compact"
-          onClick={() => change({ ...defaultFilters, sort: value.sort })}
-        >
-          <X />
-          Clear filters
-        </Button>
-      )}
     </div>
   );
 }

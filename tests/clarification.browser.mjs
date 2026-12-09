@@ -18,6 +18,14 @@ try {
   const review = panel.getByRole("region", { name: "Clarification review", exact: true });
   const summary = page.getByRole("group", { name: "Summary toolbar" });
   const reviewToolbar = page.getByRole("group", { name: "Summary review toolbar" });
+  async function checkProgress(reviewed, total) {
+    const progress = active.getByRole("progressbar", { name: "Clarification review progress" });
+    const percent = Math.round(reviewed / total * 100);
+    assert.equal(await progress.getAttribute("aria-valuenow"), String(percent));
+    assert.equal(await progress.getAttribute("aria-valuemax"), "100");
+    assert.equal(await progress.getAttribute("aria-valuetext"), `${percent}% · ${reviewed} of ${total} questions reviewed`);
+    assert.equal(await progress.locator("div").evaluate(fill => fill.style.width), percent + "%");
+  }
   const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("qingzhou.workspace.v1"))
     .meetings.find(meeting => meeting.id === "meeting-1").detail);
 
@@ -25,6 +33,26 @@ try {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button("Continue").click();
   await summary.waitFor();
+  await button(/Clarify, 2 pending/).click();
+  await checkProgress(0, 2);
+  await button("Skip", active).click();
+  await active.getByText("Question 2 of 2", { exact: true }).waitFor();
+  await checkProgress(1, 2);
+  await button(/Clarify, 2 pending/).waitFor();
+  await button("Previous", active).click();
+  await active.getByText("Question 1 of 2", { exact: true }).waitFor();
+  await checkProgress(1, 2);
+  await button("Skip", active).click();
+  await checkProgress(1, 2);
+  await button("Ask AI").click();
+  await button("New chat", panel).click();
+  assert.equal(await active.count(), 0);
+  await button(/Clarify, 2 pending/).click();
+  await checkProgress(1, 2);
+  await page.reload();
+  await button(/Clarify, 2 pending/).click();
+  await active.getByText("Question 2 of 2", { exact: true }).waitFor();
+  await checkProgress(1, 2);
   await page.evaluate(() => {
     const key = "qingzhou.workspace.v1";
     const stored = JSON.parse(localStorage.getItem(key));
@@ -41,6 +69,7 @@ try {
   await button("Send message", panel).click();
   await button("Review changes", panel).waitFor();
   await button(/Clarify, 3 pending/).click();
+  await button("Previous", active).click();
   await active.getByText("Question 1 of 3", { exact: true }).waitFor();
   assert.equal(await button("Review changes", panel).count(), 0);
   assert.equal(await panel.getByRole("region", { name: "Suggested questions" }).count(), 0);
@@ -48,7 +77,10 @@ try {
   const source = button(/^View clarification source · /, active);
   await source.hover();
   const preview = page.getByRole("dialog", { name: "Original transcript" });
-  await preview.getByText(before.transcript[0].text, { exact: true }).waitFor();
+  const excerpt = preview.getByText(before.transcript[0].text, { exact: true });
+  await excerpt.waitFor();
+  assert(await excerpt.evaluate(text => getComputedStyle(text).webkitLineClamp === "8"
+    && text.scrollHeight > text.clientHeight && text.scrollWidth === text.clientWidth));
   await panel.getByRole("heading", { name: "AI Assistant" }).hover();
   await preview.waitFor({ state: "hidden" });
   const firstCandidate = active.getByRole("radio").first();
@@ -56,12 +88,14 @@ try {
   await firstCandidate.click();
   await button("Confirm", active).click();
   await active.getByText("Question 2 of 3", { exact: true }).waitFor();
+  await checkProgress(1, 3);
   await button(/Clarify, 2 pending/).waitFor();
   await button("Previous", active).click();
   assert.equal(await active.getByRole("textbox", { name: "Speaker name" }).inputValue(), participant.trim());
   await active.getByRole("textbox", { name: "Speaker name" }).fill("Confirmed speaker example");
   await button("Confirm", active).click();
   await active.getByText("Question 2 of 3", { exact: true }).waitFor();
+  await checkProgress(1, 3);
   await button(/Clarify, 2 pending/).waitFor();
   await active.getByRole("textbox", { name: "Replacement term" }).fill("Draft pilot term");
   await button("Close assistant", panel).click();
@@ -69,6 +103,7 @@ try {
   assert.equal(await active.getByRole("textbox", { name: "Replacement term" }).inputValue(), "Draft pilot term");
   await button("Skip", active).click();
   await active.getByText("Decision clarification", { exact: true }).waitFor();
+  await checkProgress(2, 3);
   await button(/Clarify, 2 pending/).waitFor();
   await active.getByRole("radio", { name: "The pilot scope" }).click();
   await button("Confirm", active).click();
@@ -123,6 +158,7 @@ try {
   assert.deepEqual(Object.fromEntries(taskProposals), { clarification: ["discarded", "applied"], "refine-summary": ["draft"] });
   await button("Reopen as unresolved", results.first()).click();
   await active.getByText("Speaker identification", { exact: true }).waitFor();
+  await checkProgress(2, 3);
   await button("Close assistant", panel).click();
   await button(/Clarify, 1 pending/).waitFor();
 
@@ -136,6 +172,12 @@ try {
   assert(await button("Generate revised summary", gallery).isDisabled());
   await button("Finish for now", gallery).click();
   await gallery.getByRole("status").getByText("Clarification paused. The current summary is unchanged.").waitFor();
+  const toolbarExample = page.locator("#summary-toolbar");
+  const completedExample = toolbarExample.getByRole("group", { name: "Completed summary toolbar" });
+  await button("Clarify", completedExample).click();
+  await toolbarExample.getByRole("status").getByText("Clarify selected in the preview.").waitFor();
+  const emptyExample = toolbarExample.getByRole("group", { name: "No clarification summary toolbar" });
+  assert.equal(await button("Clarify", emptyExample).count(), 0);
   assert.deepEqual(errors, []);
   console.log("PASS clarification evidence, candidates, drafts, Previous, Skip, counts, review, proposal discard/apply, narrow/dark and Gallery");
 } finally {

@@ -99,6 +99,8 @@ try {
     localStorage.setItem(key, JSON.stringify(data));
     window.dispatchEvent(new StorageEvent("storage", { key }));
   }, original);
+  await health.getByRole("heading", { name: "Overall assessment", exact: true }).waitFor();
+  assert.equal(await health.getByRole("group").getByText("Newer assessment", { exact: true }).count(), 0);
   await health.getByText("Newer assessment", { exact: true }).waitFor();
   await page.waitForTimeout(3350);
   assert.equal((await detail("meeting-4")).health.assessment, "Newer assessment");

@@ -956,7 +956,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                           <button
                             type="button"
                             aria-label={`Collections: ${firstCollection.name} +${collections.length - 1}`}
-                            className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground"
+                            className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:outline-hidden focus-visible:underline focus-visible:decoration-dotted focus-visible:decoration-2 focus-visible:underline-offset-2"
                           >
                             <FolderClosed className="size-3.5 shrink-0" />
                             <span className="truncate">
