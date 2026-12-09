@@ -20,7 +20,8 @@ try {
   const conversation = panel.getByRole("region", { name: "Assistant conversation" });
   const composer = panel.getByRole("textbox", { name: "Message assistant" });
   const resize = panel.getByRole("separator", { name: "Resize assistant panel" });
-  const ask = button("Ask AI");
+  const meetingHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  const ask = button("Ask AI", meetingHeader);
   const close = () => button("Close assistant", panel).click();
   const store = () => page.evaluate(() => JSON.parse(localStorage.getItem("qingzhou.workspace.v1")));
   const layoutFits = async () => {
@@ -107,9 +108,11 @@ try {
   await proposal.click();
   await page.getByRole("group", { name: "Summary review toolbar" }).waitFor();
   await tab("Transcript").click();
+  await button("Play simulation").waitFor();
   await tab("Summary").click();
 
-  await button(/^Clarify, /).click();
+  const summaryToolbar = page.getByRole("group", { name: "Summary toolbar" });
+  await button(/^Clarify, /, summaryToolbar).click();
   assert.equal(await panel.getAttribute("data-assistant-intent"), "clarification");
   const answer = panel.getByRole("textbox", { name: "Speaker name" });
   await answer.fill("Unsubmitted name");

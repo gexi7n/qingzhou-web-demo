@@ -32,9 +32,12 @@ export function meetingContent(
   speakerName: (id: string) => string,
   personName: (id: string) => string,
 ) {
+  // Keep citation labels readable outside the meeting that owns their targets.
+  const readableReferences = (markdown: string) =>
+    markdown.replace(/\[((?:\\.|[^\]\\\n])+)\]\(#(?:transcript|action)-[^\s)]+\)/g, "$1");
   const reports = meetingReports(detail).filter((report) => consultantReportStatus(report) === "ready");
   return [
-    { label: "Summary", content: detail.summaryDocument },
+    { label: "Summary", content: readableReferences(detail.summaryDocument) },
     {
       label: "Transcript",
       content: detail.transcript
@@ -78,7 +81,7 @@ export function meetingContent(
     },
     {
       label: reports.length > 1 ? "Consultant Reports" : "Consultant Report",
-      content: reports.map((report) => "Mock report\n\n" + report.content).join("\n\n---\n\n"),
+      content: reports.map((report) => "Mock report\n\n" + readableReferences(report.content)).join("\n\n---\n\n"),
     },
   ].filter((item) => item.content.trim());
 }

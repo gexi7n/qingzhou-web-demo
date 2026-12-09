@@ -85,7 +85,7 @@ Apply checks the saved summary revision and the selected proposal before saving.
 
 #### Conversational clarification
 
-Present the introduction, active question, and completed cards together in the conversation. Use a 3px progress bar, a 16px question title, and a Muted evidence surface with the original speaker and shared SourceCitation. Display mock suggestions explicitly as unconfirmed. Confirm requires a candidate or a non-blank custom answer. Previous and the result cards let the reader revisit answers.
+Present the introduction, active question, and completed cards together in the conversation. Show the current position as `Question X of Y`. The 3px progress bar shows the proportion of confirmed or skipped questions. Revisiting a question preserves progress, and reopening it as unresolved subtracts it from the processed count. Use a 16px question title, and a Muted evidence surface with the original speaker and shared SourceCitation. Display mock suggestions explicitly as unconfirmed. Confirm requires a candidate or a non-blank custom answer. Previous and the result cards let the reader revisit answers.
 
 The Summary toolbar counts unconfirmed questions, including skipped ones. After the last question is confirmed, use the compact Neutral Soft Clarify entry without a count. The review shows confirmed and skipped outcomes with edit actions. Generate revised summary uses the existing proposal workflow and adds only confirmed answers to the draft. Applying that proposal preserves the original transcript and source references. Discarding it retains the answers. The Gallery uses independent speaker, entity, and decision fixtures.
 

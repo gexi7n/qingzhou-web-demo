@@ -2,7 +2,6 @@
 
 import { CheckCircle2, MessageCircleQuestion } from "lucide-react";
 import { RadioGroup } from "radix-ui";
-import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ClarificationItem } from "@/types/meeting-detail";
@@ -51,10 +50,11 @@ type ClarificationProps = {
   generating?: boolean;
 };
 
-function ClarificationCard({ item, index, total, answer, setAnswer, participants, source, onSource, onPrevious, onAnswer }: {
+function ClarificationCard({ item, index, total, processed, answer, setAnswer, participants, source, onSource, onPrevious, onAnswer }: {
   item: ClarificationItem;
   index: number;
   total: number;
+  processed: number;
   answer: string;
   setAnswer: (value: string) => void;
   participants: string[];
@@ -66,14 +66,14 @@ function ClarificationCard({ item, index, total, answer, setAnswer, participants
   const suggestion = item.suggestedValues?.[0];
   const options = [...new Set([...(item.suggestedValues ?? []), ...(item.type === "speaker" ? participants : [])])];
   const label = item.type === "speaker" ? "Speaker name" : item.type === "term" ? "Replacement term" : "Confirmed decision";
-  const progressId = useId();
   return (
     <section aria-label="Active clarification" className="space-y-3 rounded-lg border p-3">
       <div className="space-y-2">
-        <p id={progressId} className="text-xs font-medium text-muted-foreground">Question {index + 1} of {total}</p>
-        <div role="progressbar" aria-labelledby={progressId} aria-valuemin={0} aria-valuenow={index + 1} aria-valuemax={total}
+        <p className="text-xs font-medium text-muted-foreground">Question {index + 1} of {total}</p>
+        <div role="progressbar" aria-label="Clarification progress" aria-valuemin={0} aria-valuenow={processed} aria-valuemax={total}
+          aria-valuetext={`${processed} of ${total} questions processed`}
           className="h-[3px] rounded-full bg-muted">
-          <div className="h-full rounded-full bg-primary" style={{ width: (index + 1) / total * 100 + "%" }} />
+          <div className="h-full rounded-full bg-primary" style={{ width: processed / total * 100 + "%" }} />
         </div>
       </div>
       <div className="space-y-1">
@@ -163,6 +163,7 @@ export function ClarificationFlow(props: ClarificationProps) {
   const active = activeId === null ? undefined
     : items.find(item => item.id === activeId) ?? items.find(item => item.status === "pending");
   const index = active ? items.indexOf(active) : -1;
+  const processed = items.filter(item => item.status !== "pending").length;
   const unresolved = items.filter(item => item.status !== "confirmed").length;
   const segmentId = active?.sourceSegmentIds.find(id => resolveSource(id));
   return (
@@ -180,7 +181,7 @@ export function ClarificationFlow(props: ClarificationProps) {
           }} />
       ))}
       {active ? (
-        <ClarificationCard key={active.id} item={active} index={index} total={items.length} participants={props.participants}
+        <ClarificationCard key={active.id} item={active} index={index} total={items.length} processed={processed} participants={props.participants}
           source={segmentId ? resolveSource(segmentId) : undefined} onSource={() => { if (segmentId) onSource(segmentId); }}
           answer={drafts[active.id] ?? active.answer ?? ""} setAnswer={value => setDraft(active.id, value)}
           onPrevious={index > 0 ? () => setActiveId(items[index - 1].id) : undefined}

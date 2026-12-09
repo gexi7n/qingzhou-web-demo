@@ -15,6 +15,12 @@ try {
   const button = (name, scope = page) => scope.getByRole("button", { name, exact: typeof name === "string" });
   const panel = page.locator("[data-assistant-meeting]");
   const active = panel.getByRole("region", { name: "Active clarification", exact: true });
+  const progress = active.getByRole("progressbar", { name: "Clarification progress" });
+  async function assertProgress(processed) {
+    assert.equal(await progress.getAttribute("aria-valuenow"), String(processed));
+    assert.equal(await progress.getAttribute("aria-valuemax"), "3");
+    assert.equal(await progress.getAttribute("aria-valuetext"), `${processed} of 3 questions processed`);
+  }
   const review = panel.getByRole("region", { name: "Clarification review", exact: true });
   const summary = page.getByRole("group", { name: "Summary toolbar" });
   const reviewToolbar = page.getByRole("group", { name: "Summary review toolbar" });
@@ -42,6 +48,7 @@ try {
   await button("Review changes", panel).waitFor();
   await button(/Clarify, 3 pending/).click();
   await active.getByText("Question 1 of 3", { exact: true }).waitFor();
+  await assertProgress(0);
   assert.equal(await button("Review changes", panel).count(), 0);
   assert.equal(await panel.getByRole("region", { name: "Suggested questions" }).count(), 0);
   assert(await button("Confirm", active).isDisabled());
@@ -56,8 +63,10 @@ try {
   await firstCandidate.click();
   await button("Confirm", active).click();
   await active.getByText("Question 2 of 3", { exact: true }).waitFor();
+  await assertProgress(1);
   await button(/Clarify, 2 pending/).waitFor();
   await button("Previous", active).click();
+  await assertProgress(1);
   assert.equal(await active.getByRole("textbox", { name: "Speaker name" }).inputValue(), participant.trim());
   await active.getByRole("textbox", { name: "Speaker name" }).fill("Confirmed speaker example");
   await button("Confirm", active).click();
@@ -69,6 +78,7 @@ try {
   assert.equal(await active.getByRole("textbox", { name: "Replacement term" }).inputValue(), "Draft pilot term");
   await button("Skip", active).click();
   await active.getByText("Decision clarification", { exact: true }).waitFor();
+  await assertProgress(2);
   await button(/Clarify, 2 pending/).waitFor();
   await active.getByRole("radio", { name: "The pilot scope" }).click();
   await button("Confirm", active).click();
@@ -123,6 +133,7 @@ try {
   assert.deepEqual(Object.fromEntries(taskProposals), { clarification: ["discarded", "applied"], "refine-summary": ["draft"] });
   await button("Reopen as unresolved", results.first()).click();
   await active.getByText("Speaker identification", { exact: true }).waitFor();
+  await assertProgress(2);
   await button("Close assistant", panel).click();
   await button(/Clarify, 1 pending/).waitFor();
 
