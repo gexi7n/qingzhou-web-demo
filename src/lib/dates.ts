@@ -33,6 +33,11 @@ export const timeLabel = (start: string) =>
     minute: "2-digit",
   });
 
+export function meetingDateTimeLabel(start: string) {
+  const date = new Date(start).toLocaleDateString("en-US", { dateStyle: "medium" });
+  return date + " · " + timeLabel(start);
+}
+
 export function actionDateLabel(date: Date, key: string, today: string) {
   return date.toLocaleDateString("en-US", {
     month: "short",

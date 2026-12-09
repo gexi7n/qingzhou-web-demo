@@ -16,6 +16,8 @@ import { ColorTokens, SpacingAndRadius, Typography } from "./foundations";
 import { ClarificationExample } from "./clarification-example";
 import { SummaryProposalExample } from "./summary-proposal-example";
 import { MeetingAssistantExample } from "./meeting-assistant-example";
+import { ShareDialogExample, SharedMeetingExample } from "./share-dialog-example";
+import { ExportDialogExample } from "./export-dialog-example";
 import {
   ActionItemsExample,
   AudioPlayerExample,
@@ -92,6 +94,9 @@ const categories = [
       { id: "meeting-ai-assistant", title: "Meeting AI Assistant", Example: MeetingAssistantExample },
       { id: "clarification", title: "Meeting clarification", Example: ClarificationExample },
       { id: "summary-proposal", title: "Summary proposal and review", Example: SummaryProposalExample },
+      { id: "share-dialog", title: "Meeting share dialog", Example: ShareDialogExample },
+      { id: "shared-meeting", title: "Shared meeting", Example: SharedMeetingExample },
+      { id: "export-dialog", title: "Meeting and document export", Example: ExportDialogExample },
       { id: "consultant-report-management", title: "Consultant report management", Example: ConsultantReportsExample },
       { id: "consultant-report-detail", title: "Consultant report detail", Example: ConsultantReportDetailExample },
       { id: "consultant-report-generation", title: "Consultant report generation", Example: ConsultantReportGenerationExample },

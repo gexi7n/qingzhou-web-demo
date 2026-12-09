@@ -51,6 +51,32 @@ Clarify uses the Warning Soft hover token for the pending-count background. Meet
 
 The Summary toolbar places Refine summary and Clarify on the left with an 8px gap, and document actions on the right. Keep its transparent background, 16px above, 24px below, and the tabs underline. Header actions place neutral outline Ask AI before a vertical separator, then Share, Favorite and More. Collection membership metadata uses plain text for one collection and a read-only popover for multiple collections.
 
+### Meeting share dialog
+
+The existing Share icon opens the shared, 512px Dialog. Share meeting and Sharing preview use the same header with mode-specific descriptions. Keep this header and the 32px Back to settings or Preview and Copy link footer outside the single vertical scroll region. The body grows with its content up to the viewport limit, with space after the last section. Focus the title on open and when switching modes. Shared buttons retain their keyboard focus ring.
+
+Select Summary by default when available. Offer Meeting Health, individual ready Consultant Reports, Action Items, and Transcript as explicit choices. Disable unavailable sections and reports. Use stable IDs for selection and keep labels separate. The expandable Consultant Reports row fills its width on hover, with separate checkbox and expand controls on a common center line. Link access uses a 36px native select with 12px side insets and one 16px Muted Foreground chevron. Show the transcript notice when selected. Keep preview text selectable and apply the same citation visibility rules as the recipient page.
+
+New settings start at Restricted. Anyone with the link enables Copy link when the selection is valid. Copying saves the selected IDs and a filtered snapshot in browser-local demo storage. Reopen the dialog to review the settings, or use Turn off demo link to remove the snapshot. Use the shared Toast viewport above the dialog to announce clipboard success or failure without moving the document, footer, or keyboard focus.
+
+### Shared meeting
+
+The [recipient demo](/shared-meeting/demo) uses a lightweight Qingzhou header, the 900px document container, and a footer in the reading flow. Align the 32px Primary Try Qingzhou link with the document's right edge and open the brand site in a new tab. Share Meeting Detail's metadata formatting, such as Dec 3, 2026 · 2:00 PM · 45 min. A single valid section opens directly. Multiple sections use the existing underline tabs in Summary, Insights, Action Items, Transcript order. Group health and selected ready reports under Insights and omit either subsection when it is outside the shared scope.
+
+Reuse the same read-only components in the dialog preview and recipient view. Show saved Summary and report documents with the existing typography, health scores with MeetingHealthOverview, and action items and transcripts with their shared rows in read-only mode. Enable source previews, jumps, and return navigation only when the cited segment exists in the selected transcript. The transcript has no playback controls.
+
+**Citation visibility and punctuation.** When the share excludes the transcript, remove citations and their labels from the shared Markdown projection. Normalize spaces at the removed citation boundary and keep one sentence terminator when the same single mark appears on both sides of a legacy citation. Preserve authored runs of punctuation, including ellipses, and keep the saved document intact. When the transcript is selected, retain valid citations and use the existing placement and navigation rules. Apply the same projection in Share Dialog Preview and the recipient view.
+
+The recipient reads only the filtered snapshot and never loads workspace records. Local demo links store the lookup in the URL fragment and open only in a browser with the matching snapshot. Public sample variants use fictional fixtures. Disabled, missing, and invalid snapshots show the same unavailable screen. The Component Gallery uses independent sample scopes and temporary dialog settings.
+
+### Meeting and document export
+
+Use Export meeting in the meeting menu, Export summary in the Summary menu, and Export report in the open report menu. Share report opens the existing share dialog with only that report selected and keeps its demo link settings separate from the meeting link.
+
+Export uses the shared dialog layout with a scrollable body and a footer outside the scroll region. Format cards share the selectable-card states and act as a single radio group. Default to PDF. Display the extension separately from the editable file name and keep that name when the format changes. The Gallery includes meeting and document scopes with independent fixtures.
+
+Meeting export defaults to Summary and uses the shared selection rows for health, ready reports, actions, and transcript. Document export locks the current document. Combine the selected sections in reading order using saved content. Include meeting details by default. Source timestamps are optional readable values for selected sections. Apply shared citation punctuation handling and remove navigation targets. Markdown and Plain text download files. PDF and Word are simulations. Keep settings on failure and show progress and outcomes through the loading button and shared Toast.
+
 ### In-context AI workspace
 
 [MeetingAssistantPanel](../src/components/assistant/meeting-assistant-panel.tsx) hosts Ask AI, Refine summary, and Clarification in one panel. The header uses a text-only AI Assistant title with a 12px Muted subtitle for the active conversation type. Keep the 32px Ghost actions in this order: History, New chat for Ask AI, Open in AI Chats when the Ask AI conversation can open with its saved messages, a vertical separator, and Close. History groups records by type. Untyped records appear under Previous conversations, where saved messages and proposal review stay accessible.

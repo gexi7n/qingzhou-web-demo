@@ -19,8 +19,8 @@ export function TranscriptSegmentRow({
   timestamp: string;
   state?: "idle" | "playing" | "positioned";
   source?: boolean;
-  onSeek: () => void;
-  onPlayback: () => void;
+  onSeek?: () => void;
+  onPlayback?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -39,7 +39,7 @@ export function TranscriptSegmentRow({
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium">{speaker.name}</span>
-          <button
+          {onSeek ? <button
             type="button"
             className={cn(
               "rounded px-1 py-0.5 text-xs text-muted-foreground tabular-nums hover:bg-accent",
@@ -49,8 +49,8 @@ export function TranscriptSegmentRow({
             onClick={onSeek}
           >
             {timestamp}
-          </button>
-          <IconActionButton
+          </button> : <span className="text-xs text-muted-foreground tabular-nums">{timestamp}</span>}
+          {onPlayback && <IconActionButton
             label={
               state === "playing" ? "Pause playback" : "Play from " + timestamp
             }
@@ -64,7 +64,7 @@ export function TranscriptSegmentRow({
             onClick={onPlayback}
           >
             {state === "playing" ? <CirclePause /> : <CirclePlay />}
-          </IconActionButton>
+          </IconActionButton>}
         </div>
         {children}
       </div>

@@ -17,10 +17,12 @@ function isCitation(node: JSONContent) {
   return node.type === "documentReference" && isTranscriptReference(node.attrs?.href);
 }
 
+const sentencePunctuationAtStart = /^(?:([.!?]+)(?=\s|$)|([。！？]+))/u;
+
 function normalizeCitationPlacement(children: JSONContent[]) {
   const result: JSONContent[] = [];
   for (const child of children) {
-    const closing = child.type === "text" && /^(?:([.!?]+)(?=\s|$)|([。！？]+))/u.exec(child.text ?? "");
+    const closing = child.type === "text" && sentencePunctuationAtStart.exec(child.text ?? "");
     if (!closing || !result.length || !isCitation(result[result.length - 1])) {
       result.push(child);
       continue;
@@ -168,6 +170,98 @@ const supportedTokens = new Set([
   "space", "paragraph", "text", "escape", "heading", "strong", "em", "del",
   "list", "list_item", "link", "br", "codespan", "code", "blockquote", "hr",
 ]);
+
+export function documentTranscriptReferenceIds(markdown: string): string[] {
+  const ids = new Set<string>();
+  codec.instance.walkTokens(codec.instance.lexer(markdown), token => {
+    const reference = token.type === "link" && internalReference.exec(token.href ?? "");
+    if (reference && reference[1] === "transcript") ids.add(reference[2]);
+  });
+  return [...ids];
+}
+
+export function markdownToPlainText(markdown: string): string {
+  function text(token: MarkdownToken): string {
+    if (token.type === "image" || token.type === "html" || token.type === "def") return "";
+    if (token.type === "table") {
+      const table = token as MarkdownToken & { header: MarkdownToken[]; rows: MarkdownToken[][] };
+      return [table.header, ...table.rows].map(row => row.map(text).join(" | ")).join("\n");
+    }
+    if (token.type === "list") {
+      return (token.items ?? []).map((item, index) =>
+        (token.ordered ? (Number(token.start ?? 1) + index) + ". " : "• ") + text(item).trim(),
+      ).join("\n");
+    }
+    if (token.type === "br") return "\n";
+    if (token.type === "hr") return "";
+    return token.tokens?.map(text).join(token.type === "list_item" ? "\n" : "") ?? token.text ?? token.raw ?? "";
+  }
+  return codec.instance.lexer(markdown).map(token => text(token).trim()).filter(Boolean).join("\n\n");
+}
+
+export function stripDocumentNavigation(markdown: string, sharedTranscriptIds?: ReadonlySet<string>): string {
+  // Inline HTML anchors arrive as separate opening, text, and closing tokens.
+  markdown = markdown.replace(/<a\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?<\/a\s*>/gi, "");
+  const replacements = new Map<string, string>();
+  let omittedCitation = "\uE000";
+  while (markdown.includes(omittedCitation)) omittedCitation += "\uE000";
+  let omittedLink = "\uE001";
+  while (markdown.includes(omittedLink)) omittedLink += "\uE001";
+  codec.instance.walkTokens(codec.instance.lexer(markdown), (token) => {
+    if (token.type === "code" || token.type === "codespan") {
+      // Preserve literal reference syntax inside code.
+      replacements.set(token.raw, token.raw);
+    } else if (token.type === "link") {
+      const href = token.href ?? "";
+      const label = token.text ?? "";
+      const reference = internalReference.exec(href);
+      if (reference?.[1] === "transcript" && sharedTranscriptIds?.has(reference[2])) {
+        replacements.set(token.raw, "[Source](" + href + ")");
+        return;
+      }
+      if (reference?.[1] === "transcript") {
+        replacements.set(token.raw, omittedCitation);
+        return;
+      }
+      const hideLabel = /#transcript-|\/meetings\/|[?&](?:tab|source|action)=/i.test(href) ||
+        /^(?:\w+:\/\/|www\.|\/)/i.test(label);
+      replacements.set(token.raw, hideLabel ? "" : label.replace(/[\\\[\]<>]/g, "\\$&"));
+    } else if (["image", "html", "def"].includes(token.type)) {
+      replacements.set(token.raw, "");
+    }
+  });
+  const patterns = [...replacements.keys()].filter(Boolean).sort((a, b) => b.length - a.length);
+  if (patterns.length) {
+    const pattern = patterns.map(raw => raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    markdown = markdown.replace(new RegExp(pattern, "gu"), raw => replacements.get(raw) || omittedLink);
+  }
+  return removeCitationSeams(removeCitationSeams(markdown, omittedCitation, true), omittedLink).trim();
+}
+
+function removeCitationSeams(markdown: string, marker: string, isSource = false) {
+  const parts = markdown.split(marker);
+  let result = parts[0];
+  for (let index = 1; index < parts.length; index++) {
+    while (index + 1 < parts.length && /^[ \t]*$/.test(parts[index])) index++;
+    const left = result.replace(/[ \t]+(?![\s\S])/u, "");
+    const originalRight = parts[index];
+    let right = originalRight.replace(/^[ \t]+/, "");
+    const hasGap = left !== result || originalRight !== right;
+    const end = isSource && (sentencePunctuationAtStart.exec(right)?.[0] ?? /^[.!?](?=["”’）)»])/u.exec(right)?.[0]);
+    const previous = left.replace(/(?:\*\*|__|~~|["”’）)»])+$/u, "");
+    // Legacy sources may sit between two sentence terminators. Drop only the
+    // repeated single mark at this seam, including a period after an ellipsis.
+    const repeated = end && end.length === 1 && previous.endsWith(end);
+    if (repeated) {
+      right = right.slice(1);
+    }
+    const closingQuote = repeated && /^["”’）)»]/u.test(right);
+    const separateEllipsis = /^(?:\.{3,}|…+)/u.test(right) && /[.!?。！？…]$/u.test(previous);
+    const ordinaryGap = hasGap && !closingQuote && /^[^\s.!?。！？,，;；:：…]/u.test(right) && !left.endsWith("\n");
+    result = left + (separateEllipsis || ordinaryGap ? " " : "") + right;
+  }
+  return result;
+}
 
 function isSupported(token: MarkdownToken): boolean {
   if (!token.type || !supportedTokens.has(token.type) || token.task) return false;

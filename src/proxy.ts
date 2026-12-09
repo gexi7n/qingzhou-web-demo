@@ -10,6 +10,8 @@ export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (
     pathname === "/login" ||
+    pathname === "/shared-meeting/demo" ||
+    /^\/images\/consultants\/(lisa|wayne|tony|lee|yan|peter)\.webp$/.test(pathname) ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout"
   ) {

@@ -17,11 +17,56 @@ function loadTypeScript(relativePath) {
   return import("data:text/javascript;base64," + Buffer.from(resolved).toString("base64"));
 }
 
-const { prepareDocument, serializeDocument, documentExtensions, ProtectedReference } = await loadTypeScript(
+const { prepareDocument, prepareReadingDocument, serializeDocument, documentExtensions, ProtectedReference, stripDocumentNavigation } = await loadTypeScript(
   "../src/components/shared/document-editor/markdown.ts",
 );
 const { designSummary } = await loadTypeScript("../src/data/design-review.ts");
 const schema = getSchema(documentExtensions);
+
+test("shared Markdown keeps selected prose without citation labels or navigable links", () => {
+  const original = [
+    "The pilot is ready. [Private transcript excerpt](#transcript-line-3)",
+    "[Workspace transcript][source] and [Confirm criteria](#action-7).",
+    "Read the [public $& notes](https://example.com/report).",
+    "",
+    '[source]: https://example.com/meetings/1?tab=transcript&source=line-3 "Hidden title"',
+    "",
+    '<a href="/meetings/1?tab=transcript">Hidden HTML transcript excerpt</a>',
+  ].join("\n");
+  const shared = stripDocumentNavigation(original);
+  assert.match(shared, /The pilot is ready/);
+  assert.match(shared, /Confirm criteria/);
+  assert(shared.includes("public $& notes"));
+  assert.doesNotMatch(shared, /transcript|Hidden|https:|#action/i);
+  assert.doesNotMatch(stripDocumentNavigation(designSummary), /\]\(#(?:transcript|action)-/);
+  assert.equal(stripDocumentNavigation("The pilot is ready [Original excerpt](#transcript-line-3)."),
+    "The pilot is ready.");
+  assert.equal(stripDocumentNavigation("The pilot is ready. [Original excerpt](#transcript-line-3) [Missing](#transcript-line-8)", new Set(["line-3"])),
+    "The pilot is ready. [Source](#transcript-line-3)");
+});
+
+test("hidden citations normalize only their punctuation boundaries", () => {
+  const first = "[Source A](#transcript-line-3)";
+  const second = "[Source B](#transcript-line-8)";
+  for (const [raw, expected] of [
+    [`We agreed. ${first}. Next decision.`, "We agreed. Next decision."],
+    [`We agreed ${first}.`, "We agreed."],
+    [`**We agreed.** ${first} ${second}.`, "**We agreed.**"],
+    [`他说：“可以。${first}。”然后继续。`, "他说：“可以。”然后继续。"],
+    [`待确认。${first}。继续。`, "待确认。继续。"],
+    [`The ${first} next step`, "The next step"],
+    [`Still pending... ${first}.`, "Still pending..."],
+    [`Still pending ${first}...`, "Still pending..."],
+    [`We agreed. ${first}... Another possibility.`, "We agreed. ... Another possibility."],
+    [`We agreed.. Neither mark was attached to a citation.\n\nWe agreed. ${first}.\n\n\`${first}\``, `We agreed.. Neither mark was attached to a citation.\n\nWe agreed.\n\n\`${first}\``],
+  ]) {
+    assert.equal(stripDocumentNavigation(raw), expected);
+  }
+  const visible = stripDocumentNavigation(`We agreed. ${first}.`, new Set(["line-3"]));
+  const nodes = prepareReadingDocument(visible).content[0].content;
+  assert(nodes.some(node => node.type === "documentReference" && node.attrs.href === "#transcript-line-3"));
+  assert.equal(nodes.filter(node => node.type === "text").map(node => node.text).join("").trim(), "We agreed.");
+});
 
 test("editing Golden Demo Markdown preserves all original transcript and action references", () => {
   const original = schema.nodeFromJSON(prepareDocument(designSummary));

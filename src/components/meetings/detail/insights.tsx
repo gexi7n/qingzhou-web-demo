@@ -6,6 +6,7 @@ import { ConsultantReports } from "./consultant-reports";
 import { ConsultantSelector } from "./consultant-selector";
 import { consultantReportStatus } from "@/lib/consultant-reports";
 import { ConsultantReportDetail } from "./consultant-report-detail";
+import type { ReportDocumentAction } from "./consultant-report-row";
 import type { ReportSourceOrigin } from "./citation-return";
 import type { CitationSource } from "./source-citation";
 import type { ConsultantReport, MeetingHealth } from "@/types/meeting-detail";
@@ -47,6 +48,7 @@ export function Insights({
   onRetryReport,
   onRenameReport,
   onDeleteReport,
+  onReportDocumentAction,
   onAction,
   onSource,
   resolveSource,
@@ -64,6 +66,7 @@ export function Insights({
   onRetryReport: (id: string) => void;
   onRenameReport: (id: string, title: string) => void;
   onDeleteReport: (id: string) => void;
+  onReportDocumentAction?: (action: ReportDocumentAction, id: string, trigger: HTMLButtonElement | null) => void;
   onAction: (id: string) => void;
   onSource: (id: string, origin: ReportSourceOrigin) => void;
   resolveSource?: (id: string) => CitationSource | undefined;
@@ -142,6 +145,7 @@ export function Insights({
           onSource={onSource}
           resolveSource={resolveSource}
           activeSourceId={activeSourceId}
+          onDocumentAction={onReportDocumentAction && ((action, trigger) => onReportDocumentAction(action, report.id, trigger))}
           notify={notify}
         />
       ) : <>

@@ -70,13 +70,13 @@ export function ActionItemRow({
   onEdit,
   onDelete,
 }: {
-  item: ActionItem;
-  assignee?: ActionItemAssignee;
+  item: Pick<ActionItem, "id" | "title" | "completed" | "dueDate">;
+  assignee?: { name: string; tone?: number; avatar?: string | null };
   today: string;
   citations?: ReactNode;
-  onToggle: (completed: boolean) => void;
-  onEdit: () => void;
-  onDelete: () => void;
+  onToggle?: (completed: boolean) => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const menuActionSelected = useRef(false);
   return (
@@ -85,7 +85,7 @@ export function ActionItemRow({
       tabIndex={-1}
       className="flex items-start gap-3 rounded-lg px-2 py-3 hover:bg-muted"
     >
-      <Checkbox.Root
+      {onToggle ? <Checkbox.Root
         checked={item.completed}
         aria-label={"Complete " + item.title}
         onCheckedChange={(checked) => onToggle(checked === true)}
@@ -99,7 +99,15 @@ export function ActionItemRow({
             <Check className="size-3.5" strokeWidth={2.25} />
           </Checkbox.Indicator>
         </span>
-      </Checkbox.Root>
+      </Checkbox.Root> : (
+        <span role="img" aria-label={item.completed ? "Completed" : "Incomplete"}
+          className="flex size-6 shrink-0 items-center justify-center">
+          <span aria-hidden className={cn("flex size-5 items-center justify-center rounded-full border-[1.5px] border-muted-foreground/70",
+            item.completed && "border-primary bg-primary text-primary-foreground")}>
+            {item.completed && <Check className="size-3.5" strokeWidth={2.25} />}
+          </span>
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         <h3 className={cn("text-sm font-medium break-words", item.completed && "text-muted-foreground line-through")}>
           {item.title}
@@ -120,7 +128,7 @@ export function ActionItemRow({
           {citations}
         </div>
       </div>
-      <DropdownMenu>
+      {onEdit && onDelete && <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconActionButton label={"More actions for " + item.title} tooltip="More actions" className="text-muted-foreground">
             <Ellipsis />
@@ -143,7 +151,7 @@ export function ActionItemRow({
             onDelete();
           }}><Trash2 /> Delete action item</DropdownMenuItem>
         </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenu>}
     </article>
   );
 }

@@ -13,7 +13,7 @@ import { timeLabel } from "@/lib/dates";
 import { formatPlayback } from "@/lib/meeting-detail";
 import type { ConsultantReport } from "@/types/meeting-detail";
 import { citationActionClass, type CitationOrigin, type ReportSourceOrigin } from "./citation-return";
-import { ConsultantReportMenu, type ReportManagementAction } from "./consultant-report-row";
+import { ConsultantReportMenu, type ReportDocumentAction, type ReportManagementAction } from "./consultant-report-row";
 import { ReportManagementDialog } from "./consultant-reports";
 import { MeetingDocument } from "./document";
 import { SourceCitation, type CitationSource } from "./source-citation";
@@ -23,7 +23,7 @@ const browserTimeReady = () => true;
 const serverTimeReady = () => false;
 
 export function ConsultantReportDetail({
-  report, onBack, onRename, onDelete, onSource, onAction, resolveSource, activeSourceId, notify,
+  report, onBack, onRename, onDelete, onSource, onAction, resolveSource, activeSourceId, notify, onDocumentAction,
 }: {
   report: ConsultantReport;
   onBack: () => void;
@@ -34,6 +34,7 @@ export function ConsultantReportDetail({
   resolveSource?: (segmentId: string) => CitationSource | undefined;
   activeSourceId?: string;
   notify: (message: string) => void;
+  onDocumentAction?: (action: ReportDocumentAction, trigger: HTMLButtonElement | null) => void;
 }) {
   const consultant = consultants.find(item => item.id === report.consultantId);
   const title = consultantReportTitle(report, consultant?.role);
@@ -114,7 +115,7 @@ export function ConsultantReportDetail({
         </Button>
         <div className="flex items-center gap-1">
           <IconActionButton label="Copy report" onClick={copyReport}><Copy aria-hidden /></IconActionButton>
-          <ConsultantReportMenu title={title} canRename onManage={(action, trigger) => {
+          <ConsultantReportMenu title={title} canRename onDocumentAction={onDocumentAction} onManage={(action, trigger) => {
             menuTrigger.current = trigger;
             setManagement(action);
           }} />

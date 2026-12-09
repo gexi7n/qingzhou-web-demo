@@ -1,41 +1,44 @@
 "use client";
-import { useState } from "react";
-import { Copy, Download } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { ArrowLeft, AudioLines, Eye, Link } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ToastViewport, useToast } from "@/providers/toast";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatPlayback } from "@/lib/meeting-detail";
-import { consultantReportStatus, meetingReports } from "@/lib/consultant-reports";
+import { consultantReportStatus, consultantReportTitle, meetingReports } from "@/lib/consultant-reports";
+import { hasMeetingHealth, isMeetingHealthScore, meetingHealthMaxScore } from "@/lib/meeting-health";
+import { consultants } from "@/data/meeting-detail";
+import { stripDocumentNavigation } from "@/components/shared/document-editor/markdown";
+import { SharedMeetingContent } from "@/components/meetings/shared-meeting-content";
+import { parseSharedMeetingRecord, sharedMeetingDemoLink, sharedMeetingKeyPrefix, type SharedMeetingDemoRecord, type SharedMeetingSnapshot } from "@/lib/shared-meeting";
 import { healthMetrics } from "./insights";
+import { LinkAccessSelector, MeetingContentSelector, type LinkAccess, type ShareItem } from "./share-selectors";
 import type { Meeting } from "@/types";
-import type { MeetingDetailRecord } from "@/types/meeting-detail";
+import type { ActionItem, MeetingDetailRecord } from "@/types/meeting-detail";
 
-export function exportMarkdown(title: string, text: string) {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "text/markdown;charset=utf-8" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download =
-    (title.replace(/[\\/:*?"<>|]/g, "-").trim() || "meeting") + ".md";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function actionMarkdown(item: ActionItem, personName: (id: string) => string) {
+  return "- [" + (item.completed ? "x" : " ") + "] " + item.title +
+    (item.assigneeId ? " — " + personName(item.assigneeId) : "") +
+    (item.dueDate ? " · Due " + item.dueDate : "");
 }
 
-export function meetingContent(
+function meetingContent(
   detail: MeetingDetailRecord,
   speakerName: (id: string) => string,
   personName: (id: string) => string,
 ) {
   const reports = meetingReports(detail).filter((report) => consultantReportStatus(report) === "ready");
   return [
-    { label: "Summary", content: detail.summaryDocument },
+    { id: "summary", label: "Summary", content: detail.summaryDocument },
     {
+      id: "transcript",
       label: "Transcript",
       content: detail.transcript
         .map(
@@ -50,20 +53,14 @@ export function meetingContent(
         .join("\n\n"),
     },
     {
+      id: "actions",
       label: "Action Items",
       content: detail.actions
-        .map(
-          (item) =>
-            "- [" +
-            (item.completed ? "x" : " ") +
-            "] " +
-            item.title +
-            (item.assigneeId ? " — " + personName(item.assigneeId) : "") +
-            (item.dueDate ? " · Due " + item.dueDate : ""),
-        )
+        .map(item => actionMarkdown(item, personName))
         .join("\n"),
     },
     {
+      id: "health",
       label: "Meeting Health",
       content: detail.health
         ? healthMetrics
@@ -77,106 +74,243 @@ export function meetingContent(
         : "",
     },
     {
+      id: "reports",
       label: reports.length > 1 ? "Consultant Reports" : "Consultant Report",
       content: reports.map((report) => "Mock report\n\n" + report.content).join("\n\n---\n\n"),
     },
   ].filter((item) => item.content.trim());
 }
 
-export function ShareMeeting({
+const shareLabels = {
+  summary: "Summary",
+  health: "Meeting Health",
+  reports: "Consultant Reports",
+  actions: "Action Items",
+  transcript: "Transcript",
+};
+
+export function shareableMeetingContent(
+  detail: MeetingDetailRecord,
+  speakerName: (id: string) => string,
+  personName: (id: string) => string,
+) {
+  const content = meetingContent(detail, speakerName, personName);
+  const shareActions = detail.actions.map(item => {
+    const action = actionMarkdown(item, personName);
+    const description = item.description?.trim();
+    return description ? action + "\n\n  " + description.replaceAll("\n", "\n  ") : action;
+  }).join("\n\n");
+  const health = detail.health;
+  const shareHealth = hasMeetingHealth(health) ? healthMetrics.map((metric, index) => {
+    const score = health.scores[index];
+    return "- " + metric.label + ": " + (isMeetingHealthScore(score) ? score + " / " + meetingHealthMaxScore : "Unavailable");
+  }).join("\n") + "\n\n" + health.assessment : "";
+  const documents = {
+    summary: detail.summaryDocument,
+    health: shareHealth,
+    reports: "",
+    actions: shareActions,
+    transcript: detail.transcript.some(line => line.text.trim())
+      ? content.find(part => part.id === "transcript")?.content ?? "" : "",
+  };
+  return {
+    items: (Object.keys(shareLabels) as (keyof typeof shareLabels)[]).map(id => ({
+      id, label: shareLabels[id], content: stripDocumentNavigation(documents[id]),
+    })),
+    reports: meetingReports(detail).map(report => ({
+      id: "report:" + report.id,
+      label: consultantReportTitle(report, consultants.find(consultant => consultant.id === report.consultantId)?.role),
+      content: consultantReportStatus(report) === "ready" ? stripDocumentNavigation(report.content) : "",
+    })),
+  };
+}
+
+function savedSelection(key: string): SharedMeetingDemoRecord | null {
+  try {
+    return parseSharedMeetingRecord(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+const meetingDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
+const durationFormat = new Intl.NumberFormat("en-US", { style: "unit", unit: "minute", unitDisplay: "short" });
+
+export function ShareDialog({
   meeting,
   parts,
+  project,
+  lockedReportId,
   close,
-  notify,
+  trigger,
+  persist = true,
 }: {
-  meeting: Meeting;
-  parts: { label: string; content: string }[];
+  meeting: Pick<Meeting, "id" | "title" | "start" | "minutes">;
+  parts: { items: ShareItem[]; reports: ShareItem[] };
+  project: (ids: string[]) => SharedMeetingSnapshot;
+  lockedReportId?: string;
   close: () => void;
-  notify: (message: string) => void;
+  trigger: RefObject<HTMLButtonElement | null>;
+  persist?: boolean;
 }) {
-  const [selected, setSelected] = useState<string[]>(
-    parts.some((part) => part.label === "Summary") ? ["Summary"] : [],
-  );
-  const text =
-    "# " +
-    meeting.title +
-    "\n\n" +
-    parts
-      .filter((part) => selected.includes(part.label))
-      .map((part) => "## " + part.label + "\n\n" + part.content)
-      .join("\n\n");
+  const notify = useToast();
+  const toastScope = useId();
+  const lockedReport = parts.reports.find(report => report.id === "report:" + lockedReportId);
+  const shareId = lockedReportId ? meeting.id + ":report:" + lockedReportId : meeting.id;
+  const key = sharedMeetingKeyPrefix + shareId;
+  const all = lockedReportId ? (lockedReport ? [lockedReport] : []) :
+    parts.items.flatMap(item => item.id === "reports" ? parts.reports : item);
+  const valid = all.filter(item => item.content);
+  const [saved, setSaved] = useState(() => persist ? savedSelection(key) : null);
+  const [selected, setSelected] = useState(() => lockedReportId ? valid.map(item => item.id) :
+    saved?.ids ?? valid.filter(item => item.id === "summary").map(item => item.id));
+  const [access, setAccess] = useState<LinkAccess>(() => saved?.ids.some(id => valid.some(item => item.id === id)) ? "anyone" : "restricted");
+  const [preview, setPreview] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const settingsScroll = useRef(0);
+  const copying = useRef(false);
+  const link = saved?.token ? sharedMeetingDemoLink(window.location.origin, shareId, saved.token) : "";
+  const included = valid.filter(item => selected.includes(item.id));
+  const active = valid.filter(item => saved?.ids.includes(item.id));
+  const canCopy = access === "anyone" && included.length > 0;
+  const transcriptSelected = included.some(item => item.id === "transcript");
+  const privacyNotice = transcriptSelected && <p className="rounded-md bg-warning-soft-bg px-3 py-2 text-xs text-warning-soft-foreground">
+    The full meeting transcript will be visible to people who can access this link.
+  </p>;
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = preview ? 0 : settingsScroll.current;
+    title.current?.focus({ preventScroll: true });
+  }, [preview]);
+
+  function save(record: SharedMeetingDemoRecord | null) {
+    if (!persist) return true;
+    try {
+      if (record) localStorage.setItem(key, JSON.stringify(record));
+      else localStorage.removeItem(key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function changeAccess(next: LinkAccess) {
+    setAccess(next);
+    if (next === "restricted" && saved) {
+      if (save(null)) {
+        setSaved(null);
+        notify("Demo link turned off.", toastScope);
+      } else {
+        setAccess("anyone");
+        notify("Couldn't turn off the demo link. Please try again.", toastScope);
+      }
+    }
+  }
+
+  async function copyLink() {
+    if (!canCopy || copying.current) return;
+    copying.current = true;
+    try {
+      const ids = included.map(item => item.id);
+      const record = { ids, token: saved?.token ?? crypto.randomUUID(), snapshot: project(ids) };
+      if (!save(record)) {
+        notify("Couldn't save the demo link. Please try again.", toastScope);
+        return;
+      }
+      setSaved(record);
+      await navigator.clipboard.writeText(sharedMeetingDemoLink(window.location.origin, shareId, record.token));
+      notify("Link copied", toastScope);
+    } catch {
+      notify("Couldn't copy the link. Please try again.", toastScope);
+    } finally {
+      copying.current = false;
+    }
+  }
+
+  function showPreview(next: boolean) {
+    if (next) settingsScroll.current = scroll.current?.scrollTop ?? 0;
+    setPreview(next);
+  }
+
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Share meeting</DialogTitle>
+      <DialogContent className="flex max-h-[min(85dvh,calc(100dvh-8rem))] flex-col gap-3 p-4 sm:p-6"
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          title.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          trigger.current?.focus({ preventScroll: true });
+        }}>
+        <ToastViewport scope={toastScope} className="absolute inset-x-0 bottom-full z-[100] mb-1 flex justify-center" />
+        <DialogHeader className="shrink-0 pr-7 text-left">
+          <DialogTitle ref={title} tabIndex={-1}>{preview ? "Sharing preview" : lockedReportId ? "Share report" : "Share meeting"}</DialogTitle>
           <DialogDescription>
-            Choose meeting content to copy or download.
+            {preview ? "See what recipients will be able to view." : lockedReportId ? "Choose how to share this consultant report." : "Choose what you'd like to share from this meeting."}
           </DialogDescription>
         </DialogHeader>
-        <fieldset className="space-y-2">
-          <legend className="sr-only">Content to share</legend>
-          {parts.map((part) => (
-            <label
-              key={part.label}
-              className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm hover:bg-accent"
-            >
-              <input
-                type="checkbox"
-                className="size-4 accent-primary"
-                checked={selected.includes(part.label)}
-                onChange={(event) =>
-                  setSelected((previous) =>
-                    event.target.checked
-                      ? [...previous, part.label]
-                      : previous.filter((label) => label !== part.label),
-                  )
-                }
-              />
-              {part.label}
-            </label>
-          ))}
-        </fieldset>
-        {selected.length > 0 && (
-          <details className="rounded-md border p-3 text-sm">
-            <summary className="cursor-pointer">
-              Preview selected content
-            </summary>
-            <textarea
-              className="mt-2 w-full rounded-md border p-2 text-xs"
-              aria-label="Share preview"
-              rows={6}
-              readOnly
-              value={text}
-            />
-          </details>
-        )}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            variant="outline"
-            disabled={!selected.length}
-            onClick={() => exportMarkdown(meeting.title, text)}
-          >
-            <Download />
-            Download Markdown
-          </Button>
-          <Button
-            disabled={!selected.length}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(text);
-                notify("Selected content copied.");
-              } catch {
-                notify(
-                  "Clipboard unavailable. Open the preview to copy manually.",
-                );
-              }
-            }}
-          >
-            <Copy />
-            Copy selected content
-          </Button>
+        <div ref={scroll} data-share-scroll
+          tabIndex={preview ? 0 : undefined}
+          aria-label={preview ? "Share preview" : undefined}
+          role={preview ? "region" : undefined}
+          className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain p-1 pb-3">
+          <div className="flex min-w-0 items-center gap-3 rounded-lg bg-muted p-3">
+            <AudioLines aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="break-words text-sm font-medium">{meeting.title}</p>
+              <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                <time dateTime={meeting.start}>{meetingDate.format(new Date(meeting.start))}</time>
+                <span>{durationFormat.format(meeting.minutes)}</span>
+              </div>
+            </div>
+          </div>
+          {preview ? (
+            <div className="space-y-3">
+              {privacyNotice}
+              <SharedMeetingContent meeting={project(included.map(item => item.id))} />
+            </div>
+          ) : (
+            <>
+              {lockedReportId ? <section aria-label="Content to share" className="space-y-1 text-sm">
+                <p className="font-medium">Content to share</p>
+                <p className="break-words text-muted-foreground">{lockedReport?.content ? lockedReport.label : "Report unavailable"}</p>
+              </section> : <MeetingContentSelector label="Content to share" items={parts.items} reportGroup={{ label: shareLabels.reports, items: parts.reports }}
+                selected={selected} onChange={(ids, checked) => {
+                  setSelected(previous => checked ? [...new Set([...previous, ...ids])] : previous.filter(id => !ids.includes(id)));
+                }} />}
+              {privacyNotice}
+              <div className="space-y-2">
+                <LinkAccessSelector label="Link access" value={access} onChange={changeAccess} />
+                {access === "anyone" && <p className="text-xs text-muted-foreground">Anyone with the link can view the selected content.</p>}
+                <p className="text-xs text-muted-foreground">Demo only. No public link will be created.</p>
+              </div>
+              {access === "anyone" && (
+                <section aria-label="Demo link settings" className="space-y-2 rounded-lg bg-muted p-3">
+                  <label className="block space-y-1 text-xs font-medium">
+                    <span>Demo link</span>
+                    <input readOnly disabled={!link} value={link} onFocus={event => event.currentTarget.select()}
+                      placeholder="Copy link to save the selection"
+                      className="h-8 w-full rounded-md border bg-background px-2 text-xs" />
+                  </label>
+                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    Selected: <span>{included.map(item => item.label).join(" · ")}</span>
+                  </p>
+                  <Button variant="ghost" size="compact" disabled={!active.length} onClick={() => changeAccess("restricted")}>Turn off demo link</Button>
+                </section>
+              )}
+            </>
+          )}
         </div>
+        <DialogFooter className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 sm:justify-between">
+          <Button variant="ghost" size="compact" disabled={!preview && !included.length}
+            onClick={() => showPreview(!preview)}>
+            {preview ? <ArrowLeft /> : <Eye />} {preview ? "Back to settings" : "Preview"}
+          </Button>
+          <Button size="compact" disabled={!canCopy} onClick={copyLink}>
+            <Link /> Copy link
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

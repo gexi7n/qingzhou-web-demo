@@ -46,7 +46,7 @@ import { consultants, defaultMeetingDetail } from "@/data/meeting-detail";
 import { designMetricAnalysis } from "@/data/design-review";
 import { hasHealthTranscript, hasMeetingHealth, meetingHealthStatus } from "@/lib/meeting-health";
 import { getHealthRequest, runDemoHealthRequest, subscribeToHealthRequests } from "@/lib/meeting-health-demo";
-import { timeLabel } from "@/lib/dates";
+import { meetingDateTimeLabel } from "@/lib/dates";
 import {
   appendConsultantReport, consultantReportStatus, meetingReports, removeConsultantReport,
   renameConsultantReport, replaceConsultantReport, settleConsultantReport, startConsultantReportAttempt,
@@ -92,7 +92,10 @@ import { internalReference, prepareDocument, prepareReadingDocument, type Docume
 import { Insights } from "./detail/insights";
 import { MeetingParticipants } from "./detail/participants";
 import { RadixTabs } from "./detail/tabs";
-import { exportMarkdown, meetingContent, ShareMeeting } from "./detail/share";
+import { ShareDialog, shareableMeetingContent } from "./detail/share";
+import { ExportDialog } from "./detail/export-dialog";
+import { exportMeetingSections, type ExportScope } from "@/lib/meeting-export";
+import { projectSharedMeeting } from "@/lib/project-shared-meeting";
 import {
   countTranscriptEdits,
   Transcript,
@@ -190,7 +193,12 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     readingPosition: SourceReadingPosition;
     filters: TranscriptFilters;
   } | null>(null);
-  const [share, setShare] = useState(false);
+  const [share, setShare] = useState<{ reportId?: string }>();
+  const shareTrigger = useRef<HTMLButtonElement>(null);
+  const [exportScope, setExportScope] = useState<ExportScope>();
+  const exportTrigger = useRef<HTMLButtonElement>(null);
+  const summaryActionsTrigger = useRef<HTMLButtonElement>(null);
+  const openingSummaryExport = useRef(false);
   const [review, setReview] = useState<{
     id: string;
     state: ProposalState;
@@ -295,9 +303,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       speaker: { ...speakerAppearance(line.speakerId), name: speakerName(line.speakerId) },
     };
   }
-  const content = isReady
-    ? meetingContent(details, speakerName, personName)
-    : [];
+  const outputParts = share || exportScope ? shareableMeetingContent(details, speakerName, personName) : undefined;
   const currentTime =
     playback.source === source
       ? playback.seconds
@@ -879,7 +885,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                     />
                     <IconActionButton
                       label="Share meeting"
-                      onClick={() => setShare(true)}
+                      onClick={event => {
+                        shareTrigger.current = event.currentTarget;
+                        setShare({});
+                      }}
                     >
                       <Share2 />
                     </IconActionButton>
@@ -903,21 +912,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                   detail={{
                     onDelete: () => router.replace(returnHref),
                     beforeDelete: editorNavigation.guard,
-                    onExport: content.length
-                      ? () =>
-                          exportMarkdown(
-                            meeting.title,
-                            "# " +
-                              meeting.title +
-                              "\n\n" +
-                              content
-                                .map(
-                                  (part) =>
-                                    "## " + part.label + "\n\n" + part.content,
-                                )
-                                .join("\n\n"),
-                          )
-                      : undefined,
+                    onExport: isReady ? trigger => {
+                      exportTrigger.current = trigger;
+                      setExportScope({ kind: "meeting" });
+                    } : undefined,
                   }}
                 />
               </div>
@@ -926,10 +924,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span>
                   <time dateTime={meeting.start}>
-                    {new Date(meeting.start).toLocaleDateString("en-US", {
-                      dateStyle: "medium",
-                    })}{" "}
-                    · {timeLabel(meeting.start)}
+                    {meetingDateTimeLabel(meeting.start)}
                   </time>{" "}
                   · {meeting.minutes} min
                 </span>
@@ -1056,6 +1051,15 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       onDeleteReport={(id) =>
                         saveReportChange((previous) => removeConsultantReport(previous, id), "Report deleted.")
                       }
+                      onReportDocumentAction={(action, reportId, trigger) => {
+                        if (action === "share") {
+                          shareTrigger.current = trigger;
+                          setShare({ reportId });
+                        } else {
+                          exportTrigger.current = trigger;
+                          setExportScope({ kind: "report", reportId });
+                        }
+                      }}
                     />
                   );
                 if (active === "actions")
@@ -1240,12 +1244,16 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                           <DropdownMenuTrigger asChild>
                             <IconActionButton
                               label="Summary actions"
+                              ref={summaryActionsTrigger}
                               tooltip="More summary actions"
                             >
                               <Ellipsis />
                             </IconActionButton>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
+                          <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+                            if (openingSummaryExport.current) event.preventDefault();
+                            openingSummaryExport.current = false;
+                          }}>
                             <DropdownMenuItem
                               disabled={!details.transcript.length}
                               onSelect={() => setRegenerate(true)}
@@ -1254,12 +1262,11 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                               Regenerate summary
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                              onSelect={() =>
-                                exportMarkdown(
-                                  meeting.title + " summary",
-                                  details.summaryDocument,
-                                )
-                              }
+                              onSelect={() => {
+                                openingSummaryExport.current = true;
+                                exportTrigger.current = summaryActionsTrigger.current;
+                                setExportScope({ kind: "summary" });
+                              }}
                             >
                               <Download />
                               Export summary
@@ -1334,13 +1341,23 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         discard={editorNavigation.discard}
         preserveNavigationFocusOnDiscard={activeSourceVisit?.readingPosition.type === "consultant-report"}
       />
-      {share && (
-        <ShareMeeting
+      {share && outputParts && (
+        <ShareDialog
           meeting={meeting}
-          parts={content}
-          close={() => setShare(false)}
-          notify={notify}
+          parts={outputParts}
+          lockedReportId={share.reportId}
+          project={ids => projectSharedMeeting(meeting, details, ids, speakerName, personName, {
+            healthAnalysis: meeting.id === "meeting-1" ? designMetricAnalysis : undefined,
+          })}
+          close={() => setShare(undefined)}
+          trigger={shareTrigger}
         />
+      )}
+      {exportScope && outputParts && (
+        <ExportDialog scope={exportScope} meeting={meeting} parts={outputParts}
+          buildSections={ids => exportMeetingSections(meeting, details, ids, speakerName, personName,
+            meeting.id === "meeting-1" ? designMetricAnalysis : undefined)}
+          close={() => setExportScope(undefined)} trigger={exportTrigger} />
       )}
       {regenerate && (
         <ConfirmDialog

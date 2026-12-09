@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import type { CitationOrigin } from "./citation-return";
 
 type DocumentLinks = {
+  allowLinks?: boolean;
   renderSource?: (id: string, label: string, origin: CitationOrigin) => ReactNode;
   onAction?: (id: string) => void;
   onSource?: (id: string) => void;
@@ -9,7 +10,7 @@ type DocumentLinks = {
 
 function inline(
   text: string,
-  { onAction, onSource, renderSource }: DocumentLinks,
+  { onAction, onSource, renderSource, allowLinks = true }: DocumentLinks,
   blockId: string,
   occurrences: Map<string, number>,
 ) {
@@ -48,7 +49,7 @@ function inline(
           </button>
         );
       }
-      if (link && /^https?:\/\/[^\s]+$/i.test(link[2]))
+      if (allowLinks && link && /^https?:\/\/[^\s]+$/i.test(link[2]))
         return (
           <a
             key={index}

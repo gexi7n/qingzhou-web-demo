@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useSyncExternalStore } from "react";
-import { Ellipsis, LoaderCircle, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { Download, Ellipsis, LoaderCircle, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { ConsultantAvatar } from "@/components/meetings/consultant-avatar";
 import { IconActionButton } from "@/components/shared/icon-action-button";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,7 @@ export function ConsultantReportRow({
   onManage,
   onRetry,
 }: {
-  report: ConsultantReport;
+  report: Pick<ConsultantReport, "consultantId" | "createdAt" | "generationError">;
   title: string;
   consultantLabel: string;
   consultantName: string;
@@ -59,7 +59,7 @@ export function ConsultantReportRow({
   expanded?: boolean;
   contentId: string;
   onToggle: (trigger: HTMLButtonElement) => void;
-  onManage: (action: ReportManagementAction, trigger: HTMLButtonElement | null) => void;
+  onManage?: (action: ReportManagementAction, trigger: HTMLButtonElement | null) => void;
   onRetry?: () => void;
 }) {
   const titleId = useId();
@@ -119,17 +119,20 @@ export function ConsultantReportRow({
               <RefreshCw aria-hidden /> Retry
             </Button>
           )}
-          <ConsultantReportMenu title={title} canRename={status === "ready"} onManage={onManage} />
+          {onManage && <ConsultantReportMenu title={title} canRename={status === "ready"} onManage={onManage} />}
         </div>
       )}
     </div>
   );
 }
 
-export function ConsultantReportMenu({ title, canRename, onManage }: {
+export type ReportDocumentAction = "share" | "export";
+
+export function ConsultantReportMenu({ title, canRename, onManage, onDocumentAction }: {
   title: string;
   canRename: boolean;
   onManage: (action: ReportManagementAction, trigger: HTMLButtonElement | null) => void;
+  onDocumentAction?: (action: ReportDocumentAction, trigger: HTMLButtonElement | null) => void;
 }) {
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
@@ -155,6 +158,17 @@ export function ConsultantReportMenu({ title, canRename, onManage }: {
             <DropdownMenuSeparator />
           </>
         )}
+        {onDocumentAction && <>
+          <DropdownMenuItem onSelect={() => {
+            openingDialog.current = true;
+            onDocumentAction("share", menuTrigger.current);
+          }}><Share2 /> Share report</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => {
+            openingDialog.current = true;
+            onDocumentAction("export", menuTrigger.current);
+          }}><Download /> Export report</DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>}
         <DropdownMenuItem variant="destructive" onSelect={() => manage("delete")}><Trash2 /> Delete report</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

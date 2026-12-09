@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Copy,
   Ellipsis,
@@ -37,7 +37,7 @@ export function MeetingActions({
 }: {
   meeting: Meeting;
   detail?: {
-    onExport?: () => void;
+    onExport?: (trigger: HTMLButtonElement | null) => void;
     onDelete: () => void;
     beforeDelete?: (proceed: () => void) => void;
   };
@@ -47,6 +47,8 @@ export function MeetingActions({
     "rename" | "delete" | "share" | "collections" | null
   >(null);
   const close = () => setDialog(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const openingExport = useRef(false);
   function change(patch: Partial<Meeting>) {
     update((d) => ({
       ...d,
@@ -64,6 +66,7 @@ export function MeetingActions({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconActionButton
+            ref={menuTrigger}
             className="relative z-10 text-muted-foreground"
             label={detail ? "More actions" : "Actions for " + meeting.title}
             tooltip="More actions"
@@ -71,7 +74,10 @@ export function MeetingActions({
             <Ellipsis />
           </IconActionButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuContent align="end" className="min-w-44" onCloseAutoFocus={event => {
+          if (openingExport.current) event.preventDefault();
+          openingExport.current = false;
+        }}>
           <DropdownMenuItem onSelect={() => setDialog("rename")}>
             <Pencil />
             Rename
@@ -97,7 +103,10 @@ export function MeetingActions({
             </>
           )}
           {detail?.onExport && (
-            <DropdownMenuItem onSelect={detail.onExport}>
+            <DropdownMenuItem onSelect={() => {
+              openingExport.current = true;
+              detail.onExport?.(menuTrigger.current);
+            }}>
               <Download />
               Export meeting
             </DropdownMenuItem>

@@ -19,9 +19,11 @@ type ReferenceRenderer = (
 export function DocumentContent({
   document,
   renderReference,
+  allowLinks = true,
 }: {
   document: JSONContent;
   renderReference?: ReferenceRenderer;
+  allowLinks?: boolean;
 }) {
   const occurrences = new Map<string, number>();
 
@@ -39,6 +41,7 @@ export function DocumentContent({
       case "documentReference": {
         const ref = node.attrs as DocumentReference;
         const match = ref.href.match(internalReference);
+        if (!allowLinks && !renderReference) return match?.[1] === "transcript" ? null : <Fragment key={key}>{ref.label}</Fragment>;
         const identity = JSON.stringify([match?.[1], match?.[2], ref.label]);
         const occurrence = occurrences.get(identity) ?? 0;
         occurrences.set(identity, occurrence + 1);
@@ -59,7 +62,7 @@ export function DocumentContent({
             case "strike": text = <s>{text}</s>; break;
             case "code": text = <code>{text}</code>; break;
             case "link":
-              text = <a href={mark.attrs?.href} title={mark.attrs?.title ?? undefined} target="_blank" rel="noreferrer">{text}</a>;
+              if (allowLinks) text = <a href={mark.attrs?.href} title={mark.attrs?.title ?? undefined} target="_blank" rel="noreferrer">{text}</a>;
               break;
           }
         }

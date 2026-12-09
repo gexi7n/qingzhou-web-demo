@@ -13,6 +13,7 @@ import {
   uniqueMemberships,
 } from "@/lib/workspace-model";
 import type { WorkspaceV2 } from "@/types";
+import { ToastProvider, ToastViewport, useToast } from "./toast";
 
 const key = "qingzhou.workspace.v1";
 function read(persistMigration = true): { data: WorkspaceV2; persist: boolean; warning?: string } {
@@ -71,6 +72,15 @@ interface Store {
 }
 const Context = createContext<Store | null>(null);
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <ToastProvider>
+      <WorkspaceStoreProvider>{children}</WorkspaceStoreProvider>
+      <ToastViewport />
+    </ToastProvider>
+  );
+}
+
+function WorkspaceStoreProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<WorkspaceV2>(() =>
     migrateWorkspace(
       { meetings: [], folders: [] },
@@ -78,13 +88,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     ),
   );
   const [ready, setReady] = useState(false);
-  const [notice, setNotice] = useState("");
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const notify = useCallback((message: string) => {
-    clearTimeout(timer.current);
-    setNotice(message);
-    timer.current = setTimeout(() => setNotice(""), 3500);
-  }, []);
+  const notify = useToast();
   const current = useRef(data);
   const canPersist = useRef(false);
   useEffect(() => {
@@ -103,7 +107,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("storage", sync);
     return () => {
       window.removeEventListener("storage", sync);
-      clearTimeout(timer.current);
     };
   }, [notify]);
   const update = useCallback(
@@ -151,17 +154,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      <div
-        role="status"
-        aria-live="polite"
-        className="pointer-events-none fixed bottom-6 left-1/2 z-[100] -translate-x-1/2"
-      >
-        {notice && (
-          <div className="rounded-lg border bg-popover px-4 py-2 text-sm text-popover-foreground shadow-sm">
-            {notice}
-          </div>
-        )}
-      </div>
     </Context.Provider>
   );
 }
