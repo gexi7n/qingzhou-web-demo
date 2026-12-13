@@ -224,3 +224,20 @@ export function createDemo(now = new Date()) {
   });
   return result;
 }
+
+// Apply the user's edited pairs to the current workspace, including edits from other views.
+export function changeMemberships(data: WorkspaceV2, additions: CollectionMembership[], removals: Pick<CollectionMembership, "collectionId" | "meetingId">[]): WorkspaceV2 {
+  const key = (item: Pick<CollectionMembership, "collectionId" | "meetingId">) => JSON.stringify([item.collectionId, item.meetingId]);
+  const removed = new Set(removals.map(key));
+  const memberships = data.memberships.filter(pair => !removed.has(key(pair)));
+  const present = new Set(memberships.map(key));
+  const meetings = new Set(data.meetings.map(item => item.id));
+  const collections = new Set(data.collections.map(item => item.id));
+  for (const pair of additions) {
+    if (meetings.has(pair.meetingId) && collections.has(pair.collectionId) && !present.has(key(pair))) {
+      memberships.push(pair);
+      present.add(key(pair));
+    }
+  }
+  return { ...data, memberships };
+}

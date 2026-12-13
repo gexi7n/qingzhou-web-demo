@@ -1,6 +1,16 @@
 # Qingzhou design system
 
+Task 03.F · 2026-12-13 UTC · v1.1 — Global AI Chats Baseline
+
+Completed — Design Frozen。Git Release Pending；Deployment Not authorized；Figma Sync Pending；DS 04 Gate C Pending。 冻结资料。
+
 Use the shared shadcn/ui components and the Lime theme with a neutral base. Apply semantic tokens in light and dark mode. System mode follows the operating system through the existing theme provider.
+
+## Design by Code First
+
+For each XD-approved Web task, reuse shared React components, semantic tokens, and Geist + Noto Sans SC. Check the affected desktop and mobile layouts in Light and Dark, in zh-CN and en-US, using the approved terminology and both Golden Demo meetings. Update the affected `/design-system` Gallery examples, shared specifications, documentation and locale resources alongside the code.
+
+Record verified changes at task handoff. DS 05 — Design System Incremental Sync starts after XD confirms that all planned Web features for this round are complete. Pending sync register
 
 ## Page layout and type
 
@@ -281,3 +291,53 @@ Verify applicable states in light and dark themes and at responsive widths. Rech
 Use explicit rows and touch targets for compact toolbars. In less than 36rem of toolbar space, Meetings places full-width search above Filters and the date sort control. Filters counts applied categories. Its shared bottom Sheet uses collapsible groups, a scrollable body and a stationary Reset / Apply filters footer. Collection choices remain multi-select; participant and status are single selections. Reset edits the draft, Apply commits it, and closing discards it. Active values use removable Neutral Soft chips. Clear all clears the filter categories while preserving search and sort.
 
 Group time with duration, keep the collection label with its icon, and keep the participant avatar group together. Below 36rem of row width, omit vertical dividers so a wrapped line cannot start or end with one. On phone viewports the Meetings list scrolls above a reserved bottom area for its existing Ask AI trigger. Account for the bottom and right safe-area insets. The Gallery's Mobile meeting filters and metadata example uses isolated selections. Transcript editing includes a narrow layout toggle.
+
+### 全局 AI 问答 · Task 03.1
+
+从全局导航或 `/chat?new=1` 进入。模块内的历史栏宽 240px，以语义边框与对话区分隔。按 App Shell 分配给问答模块的实宽决定呈现方式；侧栏展开后正文区至少保留 640px，否则历史从 Sheet 打开。手动收起历史独立于全局导航的偏好及快捷键。
+
+历史行高 36px，保留固定操作位和完整标题；组标题按本地日历生成。标题与搜索固定，历史和消息各自在自己的区域滚动。对话标题栏高 48px，消息和输入共享最大 800px 的内容宽度。桌面空白对话在中间输入，手机空白和已有对话在底部输入。新增与切换沿用同一组按钮、输入、菜单、Sheet、文本资源和语义颜色。此模式仅用于全局问答。设计同步见待同步登记。
+
+### Task 03.2 · 全局与会内共享 ChatComposer
+
+全局问答的普通会话使用同一 [ChatComposer](../src/components/chat/chat-composer.tsx)，覆盖上节 03.1 的单行输入规格。全局 textarea 使用 16px（md 起 14px），高度上限取 24dvh 与 9rem 较小值。16px 圆角、12px 内距、语义边框与焦点色、32px 圆形发送动作沿用会内组件。只读标签反映当前范围；新建会话显示 Layers 和「全部会议」。全局同步 mock 仅提供发送，会内生成保留停止与重试。
+
+桌面空态依次显示 48px 柔色图标、标题、说明、输入及轻量建议列表。手机将问候与建议放在滚动区，输入与提示保持在底部。普通全局会话的推荐问题只填入草稿；已有内容时换行追加。保持原文的独立建议随草稿携带意图 ID，用户编辑、清空或追加后回到自由输入。语言切换保留草稿原文。会内建议维持各自场景现有处理。
+
+Gallery 示例见 `/design-system` 中的「全部会议」与「AI 助手」；全局和会内使用相同的建议行结构。设计同步状态见待同步登记。
+
+### Task 03.3 · 全局问答正文与跨会议来源
+
+全局用户消息右对齐、按内容收宽，上限 85%，圆角 16px、内距 12×16px。Qingzhou 回复复用文档排版（14px/1.7、最大 800px）和署名。表格与代码在块内滚动。Gallery 的 `/design-system#global-response` 提供样例和实际问答入口。
+
+仅有回复级引用的历史消息在末尾汇总来源。新演示回复保存段落与证据的对应关系；编号依首次出现排序，会议 ID 和其下的片段 ID 共同标识证据。默认收起，按会议去重；预览显示真实会议概述或已核对的发言与时码，错误配对不可跳转。进入会议前保存会话、发起按钮及消息滚动位置；来源返回与浏览器 Back 共用已有历史。反馈为可撤销、本地互斥状态。会内来源继续显示时间戳。详见待同步登记。
+
+### Task 03.4 · 全局问答范围
+
+全局 [ChatComposer](../src/components/chat/chat-composer.tsx) 底栏提供独立的会议范围和时间范围按钮，发送仍在右侧。会内输入保留只读上下文。桌面使用 Popover，手机使用底部 Sheet。选择多个资料集或会议后确认才生效，关闭或取消保留草稿和原范围。搜索仅过滤可见行；底部同时显示已选对象数和符合时间条件的会议数。参见 [Gallery 示例](/design-system#global-chat-composer)。
+
+[范围解析](../src/lib/chat-scope.ts) 使用资料集成员的去重并集与本地日历区间取交集，周一为一周起点。无匹配时保留选择，显示原因并禁用发送。会话保存当前选择；每次发送记录当时的名称、有效会议 ID、时区和边界。来源汇总只显示回答实际使用的会议。查看待同步登记。
+
+### Task 03.5 · 三个入口共用普通 AI 问答
+
+会议详情固定本次会议。会议列表和全局问答使用相同的会议范围与时间范围控件；资料集列表以当前资料集开始。「在 AI 问答中打开」复用原会话 ID，尚未发送时仅交接临时草稿与范围。会内生成期间等待完成或停止，再使用展开入口。定制纪要、澄清以及带旧提案的历史在对应会议中查看。
+
+普通会话以首次明确的单会议关联进入会议历史。只有实际发送范围越出原会议才显示「跨会议问答 · 在全局继续」。默认范围的调整、来源数量和会话名称均不决定这项资格。每条普通提问保留自己的范围快照。草稿按会话 ID 在已登录工作区的客户端导航期间共享。
+
+### Ordinary chat history
+
+The global history sidebar and assistant history menus operate on the same conversation IDs. The assistant menus keep specialized meeting workflows separate. Search and more actions preserve compact titles. Historical scope details show names and date boundaries captured on send. Opening an expanded meeting conversation continues its original global thread.
+
+On mobile, the global chat history sheet and the meeting scope selector keep their scrollable lists inside the visible viewport when the on-screen keyboard reduces it. Search stays at the top and the scope actions stay above the keyboard. The meeting list assistant uses the same selector.
+
+## Collections Overview
+
+[资料集首页组件、关联与响应式规则](design-system/collections/overview.md)；独立 Gallery 入口为 `/design-system#collections-overview`。
+
+[资料集详情组件与数据范围](design-system/collections/detail.md) 对应 /collections/[id] 与 Gallery 的 collection-detail 示例。
+
+[会议与资料集关联管理](design-system/collections/membership.md) 包含暂选、增量保存与逐关联撤销。
+
+## People management
+
+[Workspace 人员资料及关联统计](design-system/collections/people.md)

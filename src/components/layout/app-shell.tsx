@@ -1,4 +1,6 @@
 "use client";
+import { useLocale } from "@/providers/locale";
+import { meetingCount } from "@/lib/i18n/messages";
 import { canUseGlobalShortcut, isModShortcut } from "@/lib/keyboard-shortcuts";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -31,6 +33,7 @@ import { AppSidebar } from "./app-sidebar";
 import { PageContainer } from "./page-layout";
 
 function WorkspaceSearch({ close }: { close: () => void }) {
+  const { t, locale } = useLocale();
   const [query, setQuery] = useState("");
   const { data } = useWorkspace();
   const results = data.meetings.filter((m) =>
@@ -42,18 +45,19 @@ function WorkspaceSearch({ close }: { close: () => void }) {
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Search workspace</DialogTitle>
+          <DialogTitle>{t("search.title")}</DialogTitle>
           <DialogDescription>
-            Find a meeting by title or summary.
+            {t("search.hint")}
           </DialogDescription>
         </DialogHeader>
         <Input
           autoFocus
-          aria-label="Search workspace meetings"
-          placeholder="Search meetings…"
+          aria-label={t("search.label")}
+          placeholder={t("search.placeholder")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <span role="status" className="sr-only">{meetingCount(locale, results.length)}</span>
         <div className="max-h-72 overflow-y-auto">
           {results.map((m) => (
             <Link
@@ -68,7 +72,7 @@ function WorkspaceSearch({ close }: { close: () => void }) {
           ))}
           {!results.length && (
             <p className="p-3 text-sm text-muted-foreground">
-              No matching meetings.
+              {t("search.empty")}
             </p>
           )}
         </div>
@@ -77,6 +81,7 @@ function WorkspaceSearch({ close }: { close: () => void }) {
   );
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { t } = useLocale();
   const pathname = usePathname();
   const [, section, id, childId] = pathname.split("/");
   const meetingWorkspace = section === "meetings" && !!id;
@@ -97,18 +102,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const current =
-    navigation.find((n) => n.path === "/" + section)?.name ??
-    { chat: "AI Chats", collections: "Collections", settings: "Settings" }[
-      section
-    ] ??
-    "Workspace";
+  const sectionKey = navigation.find((item) => item.path === "/" + section)?.labelKey;
+  const current = t(sectionKey ?? (section === "settings" ? "nav.settings" : "nav.workspace"));
   const names: Record<string, string> = {
-    favorites: "Favorites",
-    people: "People",
-    entities: "Entities",
-    "weekly-reports": "Weekly Reports",
-    "meeting-health": "Meeting Health",
+    favorites: t("nav.favorites"),
+    people: t("nav.people"),
+    entities: t("nav.entities"),
+    "weekly-reports": t("nav.weekly"),
+    "meeting-health": t("meeting.health"),
   };
   const details: Record<string, string | undefined> = {
     meetings: data.meetings.find((m) => m.id === id)?.title,
@@ -128,18 +129,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AppSidebar search={() => setSearch(true)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-5">
-          <SidebarTrigger aria-label="Toggle sidebar" />
+          <SidebarTrigger aria-label={t("nav.toggle")} />
           <Separator
             orientation="vertical"
             className="data-[orientation=vertical]:h-4"
           />
           <nav
-            aria-label="Breadcrumb"
+            aria-label={t("nav.breadcrumb")}
             className="flex min-w-0 items-center gap-2 text-sm"
           >
             <PanelsTopLeft className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
             <span className="hidden text-muted-foreground sm:block">
-              Workspace
+              {t("nav.workspace")}
             </span>
             <ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground sm:block" />
             {detail ? (
@@ -168,20 +169,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="ml-auto text-muted-foreground"
                 size="icon-sm"
                 variant="ghost"
-                aria-label="Appearance"
+                aria-label={t("theme.title")}
               >
                 <SunMoon />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-                {["light", "dark", "system"].map((t) => (
+                {(["light", "dark", "system"] as const).map((mode) => (
                   <DropdownMenuRadioItem
-                    key={t}
-                    value={t}
+                    key={mode}
+                    value={mode}
                     className="capitalize"
                   >
-                    {t}
+                    {t(`theme.${mode}`)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
@@ -199,7 +200,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {meetingWorkspace ? (
             children
           ) : (
-            <PageContainer>{children}</PageContainer>
+            <PageContainer layout={section === "chat" ? "chat" : "workspace"}>{children}</PageContainer>
           )}
         </main>
       </div>

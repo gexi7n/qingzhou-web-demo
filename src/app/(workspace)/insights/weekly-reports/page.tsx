@@ -1,13 +1,16 @@
 "use client";
+
+import { useLocale } from "@/providers/locale";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-layout";
 import { useWorkspace } from "@/providers/workspace";
 export default function Page() {
+  const { t, locale } = useLocale();
   const { data, ready } = useWorkspace();
-  if (!ready) return <p>Loading reports…</p>;
+  if (!ready) return <p>{t("global.loadingReports")}</p>;
   return (
     <>
-      <PageHeader title="Weekly Reports" />
+      <PageHeader title={t("nav.weekly")} />
       <div className="space-y-5">
         {data.reports.map((r) => (
           <Link
@@ -17,8 +20,8 @@ export default function Page() {
           >
             <h2 className="font-medium">{r.title}</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              {new Date(r.start).toLocaleDateString("en-US")} –{" "}
-              {new Date(r.end).toLocaleDateString("en-US")}
+              {new Date(r.start).toLocaleDateString(locale)} –{" "}
+              {new Date(r.end).toLocaleDateString(locale)}
             </p>
           </Link>
         ))}

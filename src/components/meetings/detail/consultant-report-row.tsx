@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useId, useRef, useSyncExternalStore } from "react";
 import { Download, Ellipsis, LoaderCircle, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { ConsultantAvatar } from "@/components/meetings/consultant-avatar";
@@ -22,15 +23,16 @@ const getLocalDate = () => dateKey(new Date());
 const getServerDate = () => "";
 
 function ReportDate({ createdAt }: { createdAt: string }) {
+  const { locale } = useLocale();
   const today = useSyncExternalStore(subscribeToDate, getLocalDate, getServerDate);
   const date = new Date(createdAt);
   if (!today || Number.isNaN(date.getTime())) return null;
-  const full = date.toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" });
+  const full = date.toLocaleString(locale, { dateStyle: "full", timeStyle: "short" });
   return (
     <>
       {" · "}
       <time className="relative" dateTime={createdAt} title={full}>
-        <span aria-hidden="true">{actionDateLabel(date, dateKey(date), today)}, {timeLabel(createdAt)}</span>
+        <span aria-hidden="true">{actionDateLabel(date, dateKey(date), today, locale)}, {timeLabel(createdAt, locale)}</span>
         <span className="sr-only">{full}</span>
       </time>
     </>
@@ -62,6 +64,7 @@ export function ConsultantReportRow({
   onManage?: (action: ReportManagementAction, trigger: HTMLButtonElement | null) => void;
   onRetry?: () => void;
 }) {
+  const { t } = useLocale();
   const titleId = useId();
   const metadataId = useId();
   const Content = status === "ready" ? "span" : "div";
@@ -73,10 +76,10 @@ export function ConsultantReportRow({
         <span id={metadataId} className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {status === "ready" ? consultantLabel : consultantName}
           {status === "ready" ? <ReportDate createdAt={report.createdAt} /> : " · "}
-          {status === "generating" && "Generating report..."}
+          {status === "generating" && t("consultant.generating")}
           {status === "failed" && (
             <span className="text-destructive">
-              {report.generationError === "interrupted" ? "Generation interrupted" : "Generation failed"}
+              {report.generationError === "interrupted" ? t("consultant.interrupted") : t("consultant.failed")}
             </span>
           )}
         </span>
@@ -116,7 +119,7 @@ export function ConsultantReportRow({
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {status === "failed" && onRetry && (
             <Button type="button" size="compact" variant="outline" onClick={onRetry}>
-              <RefreshCw aria-hidden /> Retry
+              <RefreshCw aria-hidden /> {t("detail.retry")}
             </Button>
           )}
           {onManage && <ConsultantReportMenu title={title} canRename={status === "ready"} onManage={onManage} />}
@@ -134,6 +137,7 @@ export function ConsultantReportMenu({ title, canRename, onManage, onDocumentAct
   onManage: (action: ReportManagementAction, trigger: HTMLButtonElement | null) => void;
   onDocumentAction?: (action: ReportDocumentAction, trigger: HTMLButtonElement | null) => void;
 }) {
+  const { t } = useLocale();
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   function manage(action: ReportManagementAction) {
@@ -144,7 +148,7 @@ export function ConsultantReportMenu({ title, canRename, onManage, onDocumentAct
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconActionButton ref={menuTrigger} label={"More actions for " + title} tooltip="More actions" className="shrink-0">
+        <IconActionButton ref={menuTrigger} label={t("detail.moreActionsFor", { title })} tooltip={t("list.more")} className="shrink-0">
           <Ellipsis aria-hidden />
         </IconActionButton>
       </DropdownMenuTrigger>
@@ -154,7 +158,7 @@ export function ConsultantReportMenu({ title, canRename, onManage, onDocumentAct
       }}>
         {canRename && (
           <>
-            <DropdownMenuItem onSelect={() => manage("rename")}><Pencil /> Rename</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => manage("rename")}><Pencil /> {t("list.rename")}</DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
         )}
@@ -162,14 +166,14 @@ export function ConsultantReportMenu({ title, canRename, onManage, onDocumentAct
           <DropdownMenuItem onSelect={() => {
             openingDialog.current = true;
             onDocumentAction("share", menuTrigger.current);
-          }}><Share2 /> Share report</DropdownMenuItem>
+          }}><Share2 /> {t("detail.shareReport")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => {
             openingDialog.current = true;
             onDocumentAction("export", menuTrigger.current);
-          }}><Download /> Export report</DropdownMenuItem>
+          }}><Download /> {t("detail.exportReport")}</DropdownMenuItem>
           <DropdownMenuSeparator />
         </>}
-        <DropdownMenuItem variant="destructive" onSelect={() => manage("delete")}><Trash2 /> Delete report</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={() => manage("delete")}><Trash2 /> {t("detail.deleteReport")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

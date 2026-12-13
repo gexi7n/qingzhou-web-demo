@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/providers/locale";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Separator } from "@/components/ui/separator";
 import type { MeetingHealthStatus } from "@/lib/meeting-health";
@@ -74,6 +75,7 @@ export function Insights({
   active?: boolean;
   notify?: (message: string) => void;
 }) {
+  const { t } = useLocale();
   const [selector, setSelector] = useState<{ meetingId: string; restoreFocus: () => void }>();
   const [reportId, setReportId] = useState<string>();
   const root = useRef<HTMLDivElement>(null);
@@ -150,8 +152,8 @@ export function Insights({
         />
       ) : <>
       <InsightsSection
-        title="Meeting Health"
-        description="Understand the effectiveness and outcomes of this meeting."
+        title={t("meeting.health")}
+        description={t("detail.understandTheEffectivenessAndOutcomesOfThis")}
         accessory={<MeetingHealthInfoPopover />}
       >
         <MeetingHealthState status={healthStatus} health={health} metricAnalysis={metricAnalysis} onGenerate={onGenerateHealth} />

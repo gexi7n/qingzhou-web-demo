@@ -80,6 +80,40 @@ test("editing Golden Demo Markdown preserves all original transcript and action 
   assert.ok(schema.nodeFromJSON(prepareDocument(saved)).eq(edited));
 });
 
+test("Chinese Golden citations round-trip as atoms while ordinary time text remains prose", async () => {
+  const { withChineseReview } = await loadTypeScript("../src/data/chinese-design-review.ts");
+  const { meetings } = withChineseReview({ meetings: [], people: [], collections: [], memberships: [] });
+  const { transcript, summaryDocument, reports, actions, clarifications } = meetings[0].detail;
+  const seconds = new Map(transcript.map(line => [line.id, line.startSeconds]));
+  let count = 0;
+
+  for (const markdown of [summaryDocument, ...reports.map(report => report.content)]) {
+    const original = markdown + "\n\n普通文字中的 4:08。";
+    const parsed = schema.nodeFromJSON(prepareDocument(original));
+    const labels = [];
+    parsed.descendants(node => {
+      if (node.type.name !== "documentReference") return;
+      const { href, label } = node.attrs;
+      if (!href.startsWith("#transcript-")) return;
+      assert.equal(node.isAtom, true);
+      const time = seconds.get(href.slice("#transcript-".length));
+      assert.equal(label, Math.floor(time / 60) + ":" + String(time % 60).padStart(2, "0"));
+      labels.push("[" + label + "](" + href + ")");
+    });
+    const saved = serializeDocument(parsed);
+    assert.deepEqual(saved.match(/\[[^\]]+\]\(#transcript-[^)]+\)/g), labels);
+    assert.ok(saved.endsWith("普通文字中的 4:08。"));
+    count += labels.length;
+  }
+  for (const item of [...actions, ...clarifications]) {
+    for (const id of item.sourceSegmentIds) {
+      assert.ok(seconds.has(id));
+      count += 1;
+    }
+  }
+  assert.equal(count, 25);
+});
+
 test("a citation can be removed or duplicated without changing its source mapping", () => {
   const citation = "[Review discussion](#transcript-line-29)";
   const doc = schema.nodeFromJSON(prepareDocument(`- **Decision.** ${citation}`));

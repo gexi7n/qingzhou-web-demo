@@ -5,14 +5,16 @@ export function PageContainer({
   layout = "workspace",
 }: {
   children: ReactNode;
-  layout?: "workspace" | "document";
+  layout?: "workspace" | "document" | "chat";
 }) {
   return (
     <div
       className={
         layout === "document"
           ? "mx-auto max-w-[900px] px-4 pt-6 pb-16 sm:px-8"
-          : "mx-auto box-content max-w-[960px] px-4 pt-6 pb-24 max-sm:has-[[data-meetings-assistant-trigger]]:pb-4 sm:px-6 lg:px-8"
+          : layout === "chat"
+            ? "flex h-full min-h-0 flex-col overflow-hidden"
+            : "mx-auto box-content max-w-[960px] px-4 pt-6 pb-24 max-sm:has-[[data-meetings-assistant-trigger]]:pb-4 sm:px-6 lg:px-8"
       }
     >
       {children}

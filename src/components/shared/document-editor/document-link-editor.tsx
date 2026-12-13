@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -32,6 +33,7 @@ export function DocumentLinkEditor({
   selection: LinkSelection;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [value, setValue] = useState(selection.href);
   const href = safeLink(value);
   const virtualRef = useMemo(() => ({
@@ -62,7 +64,7 @@ export function DocumentLinkEditor({
       <PopoverAnchor virtualRef={virtualRef} />
       <PopoverContent
         data-editor-shortcuts=""
-        aria-label={selection.href ? "Edit link" : "Insert link"}
+        aria-label={selection.href ? t("detail.editLink") : t("detail.insertLink")}
         side="bottom"
         align="start"
         sideOffset={12}
@@ -75,7 +77,7 @@ export function DocumentLinkEditor({
           if (href) apply(href);
         }}>
           <Input
-            aria-label="Link URL"
+            aria-label={t("detail.linkUrl")}
             placeholder="https://example.com"
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -83,12 +85,12 @@ export function DocumentLinkEditor({
             className="h-8"
           />
           {value && !href && (
-            <p className="text-xs text-muted-foreground">Enter a valid web, internal, or email link.</p>
+            <p className="text-xs text-muted-foreground">{t("detail.enterAValidWebInternalOrEmail")}</p>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            {selection.href && <Button type="button" variant="ghost" size="compact" onClick={() => apply(null)}>Remove link</Button>}
-            <Button type="button" variant="ghost" size="compact" onClick={onClose}>Cancel</Button>
-            <Button type="submit" size="compact" disabled={!href}>Apply link</Button>
+            {selection.href && <Button type="button" variant="ghost" size="compact" onClick={() => apply(null)}>{t("detail.removeLink")}</Button>}
+            <Button type="button" variant="ghost" size="compact" onClick={onClose}>{t("common.cancel")}</Button>
+            <Button type="submit" size="compact" disabled={!href}>{t("detail.applyLink")}</Button>
           </div>
         </form>
       </PopoverContent>

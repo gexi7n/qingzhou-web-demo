@@ -1,3 +1,4 @@
+import { useLocale } from "@/providers/locale";
 import {
   Popover,
   PopoverContent,
@@ -19,8 +20,9 @@ export function MeetingParticipants({
 }: {
   participants: Participant[];
 }) {
+  const { t } = useLocale();
   const count = participants.length;
-  const label = count === 1 ? "1 participant" : count + " participants";
+  const label = t(count === 1 ? "detail.participantOne" : "detail.participantOther", { count });
   if (!count) return <span>{label}</span>;
 
   return (
@@ -37,12 +39,12 @@ export function MeetingParticipants({
         </PopoverTrigger>
       </div>
       <PopoverContent
-        aria-label="Participants"
+        aria-label={t("filter.people")}
         align="start"
         sideOffset={8}
         className="w-56 space-y-2 p-3"
       >
-        <PopoverTitle>Participants</PopoverTitle>
+        <PopoverTitle>{t("filter.people")}</PopoverTitle>
         <ul className="max-h-56 space-y-2 overflow-y-auto">
           {participants.map((participant) => (
             <li

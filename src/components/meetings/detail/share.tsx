@@ -1,4 +1,6 @@
 "use client";
+
+import { useLocale } from "@/providers/locale";
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowLeft, AudioLines, Eye, Link } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +21,7 @@ import { stripDocumentNavigation } from "@/components/shared/document-editor/mar
 import { SharedMeetingContent } from "@/components/meetings/shared-meeting-content";
 import { parseSharedMeetingRecord, sharedMeetingDemoLink, sharedMeetingKeyPrefix, type SharedMeetingDemoRecord, type SharedMeetingSnapshot } from "@/lib/shared-meeting";
 import { healthMetrics } from "./insights";
-import { LinkAccessSelector, MeetingContentSelector, type LinkAccess, type ShareItem } from "./share-selectors";
+import { shareSectionLabel, LinkAccessSelector, MeetingContentSelector, type LinkAccess, type ShareItem } from "./share-selectors";
 import type { Meeting } from "@/types";
 import type { ActionItem, MeetingDetailRecord } from "@/types/meeting-detail";
 
@@ -133,8 +135,6 @@ function savedSelection(key: string): SharedMeetingDemoRecord | null {
   }
 }
 
-const meetingDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
-const durationFormat = new Intl.NumberFormat("en-US", { style: "unit", unit: "minute", unitDisplay: "short" });
 
 export function ShareDialog({
   meeting,
@@ -153,6 +153,9 @@ export function ShareDialog({
   trigger: RefObject<HTMLButtonElement | null>;
   persist?: boolean;
 }) {
+  const { t, locale } = useLocale();
+  const durationFormat = new Intl.NumberFormat(locale, { style: "unit", unit: "minute", unitDisplay: "short" });
+  const meetingDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const notify = useToast();
   const toastScope = useId();
   const lockedReport = parts.reports.find(report => report.id === "report:" + lockedReportId);
@@ -176,7 +179,7 @@ export function ShareDialog({
   const canCopy = access === "anyone" && included.length > 0;
   const transcriptSelected = included.some(item => item.id === "transcript");
   const privacyNotice = transcriptSelected && <p className="rounded-md bg-warning-soft-bg px-3 py-2 text-xs text-warning-soft-foreground">
-    The full meeting transcript will be visible to people who can access this link.
+    {t("share.theFullMeetingTranscriptWillBeVisible")}
   </p>;
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = preview ? 0 : settingsScroll.current;
@@ -199,10 +202,10 @@ export function ShareDialog({
     if (next === "restricted" && saved) {
       if (save(null)) {
         setSaved(null);
-        notify("Demo link turned off.", toastScope);
+        notify(t("share.demoLinkTurnedOff"), toastScope);
       } else {
         setAccess("anyone");
-        notify("Couldn't turn off the demo link. Please try again.", toastScope);
+        notify(t("share.couldnTTurnOffTheDemoLink"), toastScope);
       }
     }
   }
@@ -214,14 +217,14 @@ export function ShareDialog({
       const ids = included.map(item => item.id);
       const record = { ids, token: saved?.token ?? crypto.randomUUID(), snapshot: project(ids) };
       if (!save(record)) {
-        notify("Couldn't save the demo link. Please try again.", toastScope);
+        notify(t("share.couldnTSaveTheDemoLinkPlease"), toastScope);
         return;
       }
       setSaved(record);
       await navigator.clipboard.writeText(sharedMeetingDemoLink(window.location.origin, shareId, record.token));
-      notify("Link copied", toastScope);
+      notify(t("share.linkCopied"), toastScope);
     } catch {
-      notify("Couldn't copy the link. Please try again.", toastScope);
+      notify(t("share.couldnTCopyTheLinkPleaseTry"), toastScope);
     } finally {
       copying.current = false;
     }
@@ -245,14 +248,14 @@ export function ShareDialog({
         }}>
         <ToastViewport scope={toastScope} className="absolute inset-x-0 bottom-full z-[100] mb-1 flex justify-center" />
         <DialogHeader className="shrink-0 pr-7 text-left">
-          <DialogTitle ref={title} tabIndex={-1}>{preview ? "Sharing preview" : lockedReportId ? "Share report" : "Share meeting"}</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1}>{preview ? t("share.sharingPreview") : lockedReportId ? t("detail.shareReport") : t("share.dialogTitle")}</DialogTitle>
           <DialogDescription>
-            {preview ? "See what recipients will be able to view." : lockedReportId ? "Choose how to share this consultant report." : "Choose what you'd like to share from this meeting."}
+            {preview ? t("share.seeWhatRecipientsWillBeAbleTo") : lockedReportId ? t("share.chooseHowToShareThisConsultantReport") : t("share.chooseWhatYouDLikeToShare")}
           </DialogDescription>
         </DialogHeader>
         <div ref={scroll} data-share-scroll
           tabIndex={preview ? 0 : undefined}
-          aria-label={preview ? "Share preview" : undefined}
+          aria-label={preview ? t("share.sharePreview") : undefined}
           role={preview ? "region" : undefined}
           className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain p-1 pb-3">
           <div className="flex min-w-0 items-center gap-3 rounded-lg bg-muted p-3">
@@ -272,31 +275,31 @@ export function ShareDialog({
             </div>
           ) : (
             <>
-              {lockedReportId ? <section aria-label="Content to share" className="space-y-1 text-sm">
-                <p className="font-medium">Content to share</p>
-                <p className="break-words text-muted-foreground">{lockedReport?.content ? lockedReport.label : "Report unavailable"}</p>
-              </section> : <MeetingContentSelector label="Content to share" items={parts.items} reportGroup={{ label: shareLabels.reports, items: parts.reports }}
+              {lockedReportId ? <section aria-label={t("share.contentToShare")} className="space-y-1 text-sm">
+                <p className="font-medium">{t("share.contentToShare")}</p>
+                <p className="break-words text-muted-foreground">{lockedReport?.content ? lockedReport.label : t("share.reportUnavailable")}</p>
+              </section> : <MeetingContentSelector label={t("share.contentToShare")} items={parts.items} reportGroup={{ label: t("consultant.reports"), items: parts.reports }}
                 selected={selected} onChange={(ids, checked) => {
                   setSelected(previous => checked ? [...new Set([...previous, ...ids])] : previous.filter(id => !ids.includes(id)));
                 }} />}
               {privacyNotice}
               <div className="space-y-2">
-                <LinkAccessSelector label="Link access" value={access} onChange={changeAccess} />
-                {access === "anyone" && <p className="text-xs text-muted-foreground">Anyone with the link can view the selected content.</p>}
-                <p className="text-xs text-muted-foreground">Demo only. No public link will be created.</p>
+                <LinkAccessSelector label={t("share.linkAccess")} value={access} onChange={changeAccess} />
+                {access === "anyone" && <p className="text-xs text-muted-foreground">{t("share.anyoneWithTheLinkCanViewThe")}</p>}
+                <p className="text-xs text-muted-foreground">{t("share.demoOnlyNoPublicLinkWillBe")}</p>
               </div>
               {access === "anyone" && (
-                <section aria-label="Demo link settings" className="space-y-2 rounded-lg bg-muted p-3">
+                <section aria-label={t("share.demoLinkSettings")} className="space-y-2 rounded-lg bg-muted p-3">
                   <label className="block space-y-1 text-xs font-medium">
-                    <span>Demo link</span>
+                    <span>{t("share.demoLink")}</span>
                     <input readOnly disabled={!link} value={link} onFocus={event => event.currentTarget.select()}
-                      placeholder="Copy link to save the selection"
+                      placeholder={t("share.copyLinkToSaveTheSelection")}
                       className="h-8 w-full rounded-md border bg-background px-2 text-xs" />
                   </label>
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                    Selected: <span>{included.map(item => item.label).join(" · ")}</span>
+                    {t("share.selected")} <span>{included.map(item => shareSectionLabel(item, t)).join(" · ")}</span>
                   </p>
-                  <Button variant="ghost" size="compact" disabled={!active.length} onClick={() => changeAccess("restricted")}>Turn off demo link</Button>
+                  <Button variant="ghost" size="compact" disabled={!active.length} onClick={() => changeAccess("restricted")}>{t("share.turnOffDemoLink")}</Button>
                 </section>
               )}
             </>
@@ -305,10 +308,10 @@ export function ShareDialog({
         <DialogFooter className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 sm:justify-between">
           <Button variant="ghost" size="compact" disabled={!preview && !included.length}
             onClick={() => showPreview(!preview)}>
-            {preview ? <ArrowLeft /> : <Eye />} {preview ? "Back to settings" : "Preview"}
+            {preview ? <ArrowLeft /> : <Eye />} {preview ? t("share.backToSettings") : t("share.preview")}
           </Button>
           <Button size="compact" disabled={!canCopy} onClick={copyLink}>
-            <Link /> Copy link
+            <Link /> {t("share.copyLink")}
           </Button>
         </DialogFooter>
       </DialogContent>

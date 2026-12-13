@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useRef, useState } from "react";
 import { CalendarDays, ChevronDown, UserRound } from "lucide-react";
 import { ParticipantAvatar } from "@/components/meetings/participant-avatars";
@@ -58,14 +59,15 @@ export function AssigneeSelector({
   participantIds: string[];
   onChange: (value: string | null) => void;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const person = people.find((p) => p.id === value);
   const participantSet = new Set(participantIds);
   const matching = people.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
   const groups = [
-    { label: "Meeting participants", people: matching.filter((p) => participantSet.has(p.id)) },
-    { label: "Other people", people: matching.filter((p) => !participantSet.has(p.id)) },
+    { label: t("detail.meetingParticipants"), people: matching.filter((p) => participantSet.has(p.id)) },
+    { label: t("detail.otherPeople"), people: matching.filter((p) => !participantSet.has(p.id)) },
   ];
 
   function select(id: string | null) {
@@ -79,16 +81,16 @@ export function AssigneeSelector({
       if (next) setQuery("");
     }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="compact" className="min-w-0 max-w-full justify-start bg-background shadow-none dark:bg-background" aria-label={"Assignee: " + (person?.name ?? (value ? "Unknown person" : "Unassigned"))}>
+        <Button type="button" variant="outline" size="compact" className="min-w-0 max-w-full justify-start bg-background shadow-none dark:bg-background" aria-label={t("detail.assignee", { name: person?.name ?? (value ? t("detail.unknownPerson") : t("detail.unassigned")) })}>
           {person ? <ParticipantAvatar {...person} size="task" /> : <UserRound />}
-          <span className="min-w-0 flex-1 truncate text-left">{person?.name ?? (value ? "Unknown person" : "Unassigned")}</span>
+          <span className="min-w-0 flex-1 truncate text-left">{person?.name ?? (value ? t("detail.unknownPerson") : t("detail.unassigned"))}</span>
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label="Select assignee" className="w-[min(18rem,calc(100vw-24px))] space-y-2 p-2">
-        <Input aria-label="Search people" placeholder="Search people…" value={query} onChange={(event) => setQuery(event.target.value)} className="h-8" />
+      <PopoverContent align="start" aria-label={t("detail.selectAssignee")} className="w-[min(18rem,calc(100vw-24px))] space-y-2 p-2">
+        <Input aria-label={t("detail.searchPeople")} placeholder={t("detail.searchPeopleLabel")} value={query} onChange={(event) => setQuery(event.target.value)} className="h-8" />
         <Button type="button" variant="ghost" size="compact" aria-pressed={value === null} onClick={() => select(null)} className="w-full justify-start">
-          <UserRound /> Unassigned
+          <UserRound /> {t("detail.unassigned")}
         </Button>
         <div className="max-h-52 space-y-2 overflow-y-auto">
           {groups.map((group) => group.people.length > 0 && (
@@ -102,7 +104,7 @@ export function AssigneeSelector({
               ))}
             </div>
           ))}
-          {!matching.length && <p className="p-2 text-sm text-muted-foreground">No matching people.</p>}
+          {!matching.length && <p className="p-2 text-sm text-muted-foreground">{t("people.noMatch")}</p>}
         </div>
       </PopoverContent>
     </Popover>
@@ -110,11 +112,12 @@ export function AssigneeSelector({
 }
 
 export function DueDatePicker({ value, today, onChange }: { value: string; today: string; onChange: (value: string) => void }) {
+  const { t, locale } = useLocale();
   const [open, setOpen] = useState(false);
   const date = value ? new Date(value + "T12:00:00") : null;
   const display = date && !Number.isNaN(date.getTime())
-    ? value === today ? "Today" : actionDateLabel(date, value, today)
-    : "No due date";
+    ? value === today ? t("date.today") : actionDateLabel(date, value, today, locale)
+    : t("detail.noDueDate");
 
   function select(value: string) {
     onChange(value);
@@ -131,19 +134,19 @@ export function DueDatePicker({ value, today, onChange }: { value: string; today
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="compact" className="min-w-0 max-w-full justify-start bg-background shadow-none dark:bg-background" aria-label={"Due date: " + display}>
+        <Button type="button" variant="outline" size="compact" className="min-w-0 max-w-full justify-start bg-background shadow-none dark:bg-background" aria-label={t("detail.dueDate", { date: display })}>
           <CalendarDays />
           <span className="min-w-0 flex-1 truncate text-left">{display}</span>
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label="Select due date" className="w-[min(18rem,calc(100vw-24px))] space-y-2 p-2">
-        <Input type="date" aria-label="Choose date" value={value} onChange={(event) => select(event.target.value)} className="h-8" />
+      <PopoverContent align="start" aria-label={t("detail.selectDueDate")} className="w-[min(18rem,calc(100vw-24px))] space-y-2 p-2">
+        <Input type="date" aria-label={t("detail.chooseDate")} value={value} onChange={(event) => select(event.target.value)} className="h-8" />
         <div className="flex flex-wrap gap-1">
-          <Button type="button" variant="ghost" size="compact" onClick={() => selectRelative("today")}>Today</Button>
-          <Button type="button" variant="ghost" size="compact" onClick={() => selectRelative("tomorrow")}>Tomorrow</Button>
-          <Button type="button" variant="ghost" size="compact" onClick={() => selectRelative("next-week")}>Next week</Button>
-          <Button type="button" variant="ghost" size="compact" onClick={() => select("")}>Clear due date</Button>
+          <Button type="button" variant="ghost" size="compact" onClick={() => selectRelative("today")}>{t("date.today")}</Button>
+          <Button type="button" variant="ghost" size="compact" onClick={() => selectRelative("tomorrow")}>{t("detail.tomorrow")}</Button>
+          <Button type="button" variant="ghost" size="compact" onClick={() => selectRelative("next-week")}>{t("detail.nextWeek")}</Button>
+          <Button type="button" variant="ghost" size="compact" onClick={() => select("")}>{t("action.clearDueDate")}</Button>
         </div>
       </PopoverContent>
     </Popover>
@@ -167,6 +170,7 @@ export function ActionItemEditor({
   onCancel: () => void;
   onSave: (fields: ActionItemFields, changes: Partial<ActionItemFields>) => void;
 }) {
+  const { t } = useLocale();
   const saving = useRef(false);
   const { fields } = draft;
   const normalized = {
@@ -183,7 +187,7 @@ export function ActionItemEditor({
 
   return (
     <form
-      aria-label={draft.id ? "Edit action item" : "New action item"}
+      aria-label={draft.id ? t("detail.editActionItem") : t("detail.newActionItem")}
       className="min-w-0 space-y-3 rounded-lg bg-muted p-3"
       onSubmit={(event) => {
         event.preventDefault();
@@ -194,8 +198,8 @@ export function ActionItemEditor({
     >
       <div className="min-w-0 rounded-md border bg-background focus-within:border-ring">
         <Input
-          aria-label="Title"
-          placeholder="Action item title"
+          aria-label={t("detail.title")}
+          placeholder={t("detail.actionItemTitle")}
           autoFocus
           required
           value={fields.title}
@@ -203,8 +207,8 @@ export function ActionItemEditor({
           className="border-0 bg-transparent text-sm font-medium shadow-none focus-visible:ring-0 dark:bg-transparent"
         />
         <SoftTextarea
-          aria-label="Description"
-          placeholder="Add a description..."
+          aria-label={t("detail.description")}
+          placeholder={t("detail.addADescription")}
           value={fields.description}
           onChange={(event) => update({ description: event.target.value })}
           className="bg-transparent font-normal hover:bg-transparent focus:border-transparent focus:bg-transparent"
@@ -216,8 +220,8 @@ export function ActionItemEditor({
           <DueDatePicker value={fields.dueDate} today={today} onChange={(dueDate) => update({ dueDate })} />
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <Button type="button" variant="ghost" size="compact" onClick={onCancel}>Cancel</Button>
-          <Button type="submit" size="compact" disabled={disabled}>{draft.id ? "Save changes" : "Add action item"}</Button>
+          <Button type="button" variant="ghost" size="compact" onClick={onCancel}>{t("common.cancel")}</Button>
+          <Button type="submit" size="compact" disabled={disabled}>{draft.id ? t("list.save") : t("detail.addActionItem")}</Button>
         </div>
       </div>
     </form>

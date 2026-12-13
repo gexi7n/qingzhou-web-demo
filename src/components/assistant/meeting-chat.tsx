@@ -1,6 +1,11 @@
 "use client";
 
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useChatHistory, type ChatRequest } from "@/components/chat/chat-layout";
+import { crossedMeeting, meetingContext, ordinary, originMeeting } from "@/lib/conversation-identity";
+import { resolveScope } from "@/lib/chat-scope";
+import { chatPrompts, type ChatPromptId } from "@/lib/i18n/chat-prompts";
+import { useLocale } from "@/providers/locale";
+import { Fragment, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { AssistantMessage, ChatEmptyState, ChatGenerationStatus, UserMessage } from "@/components/chat/chat-content";
@@ -14,23 +19,21 @@ import { useWorkspace } from "@/providers/workspace";
 import type { ChatMessage, Conversation, ConversationContext } from "@/types";
 import { assistantConversationClass, type AssistantContext } from "./meeting-assistant-panel";
 
-const placeholders: Record<MeetingIntent, string> = {
-  ask: "Ask about this meeting...",
-  "refine-summary": "How should I refine your summary?",
-  clarification: "Ask about this clarification...",
-};
+const placeholders = {
+  ask: "assistant.askPlaceholder",
+  "refine-summary": "assistant.refinePlaceholder",
+  clarification: "assistant.clarificationPlaceholder",
+} as const satisfies Record<MeetingIntent, string>;
 
-type ChatRequest = { conversationId: string; question: string; intent: MeetingIntent; fromClarifications?: boolean };
-type ChatStatus = { request: ChatRequest; phase: "generating" | "failed" | "stopped" };
+export type MeetingChatDraft = { text: string; promptId?: ChatPromptId };
 
 export function useMeetingChat(meetingId: string) {
   const { ready, update } = useWorkspace();
-  const [statuses, setStatuses] = useState<Record<string, ChatStatus>>({});
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const { statuses, setStatuses, timers } = useChatHistory();
 
-  function inMeeting(conversation: Conversation) {
-    return conversation.context.type === "meeting" && conversation.context.meetingIds.length === 1 &&
-      conversation.context.meetingIds[0] === meetingId;
+  function eligible(c: Conversation, intent: MeetingIntent) {
+    if (intent === "ask") return ordinary(c) && originMeeting(c) === meetingId && !crossedMeeting(c, meetingId);
+    return c.meetingIntent === intent && c.context.type === "meeting" && c.context.meetingIds[0] === meetingId;
   }
 
   function generate(request: ChatRequest) {
@@ -44,12 +47,12 @@ export function useMeetingChat(meetingId: string) {
         update(workspace => {
           const meeting = workspace.meetings.find(item => item.id === meetingId);
           if (!meeting || !workspace.conversations.some(conversation =>
-            conversation.id === conversationId && conversation.meetingIntent === intent && inMeeting(conversation))) return workspace;
+            conversation.id === conversationId && eligible(conversation, intent) && conversation.messages.at(-1)?.id === request.userMessageId)) return workspace;
           const result = request.fromClarifications ? clarificationReply(meeting) : meetingReply(meeting, request.question, request.intent);
           return {
             ...workspace,
             conversations: workspace.conversations.map(conversation => {
-              if (!inMeeting(conversation) || conversation.meetingIntent !== intent) return conversation;
+              if (!eligible(conversation, intent)) return conversation;
               const messages: ChatMessage[] = result.summaryProposal
                 ? conversation.messages.map(message =>
                     isDraftProposal(message) ? { ...message, summaryProposalState: "superseded" } : message)
@@ -60,7 +63,8 @@ export function useMeetingChat(meetingId: string) {
                 id: crypto.randomUUID(),
                 role: "assistant",
                 createdAt: now,
-                contextSnapshot: conversation.context,
+                contextSnapshot: conversation.messages.at(-1)!.contextSnapshot,
+                ...(intent === "ask" && { scopeSnapshot: conversation.messages.at(-1)!.scopeSnapshot }),
                 referencedMeetingIds: [meetingId],
                 ...result,
               };
@@ -79,12 +83,12 @@ export function useMeetingChat(meetingId: string) {
     }, 900));
   }
 
-  function send(value: string, intent: MeetingIntent, existing?: Conversation, fromClarifications = false) {
+  function send(value: string, intent: MeetingIntent, existing?: Conversation, options: { fromClarifications?: boolean; promptId?: ChatPromptId } = {}) {
     const question = value.trim();
-    if (!question || !ready || (existing && (!inMeeting(existing) || existing.meetingIntent !== intent))) return;
+    if (!question || !ready || (existing && !eligible(existing, intent))) return;
     const conversationId = existing?.id ?? crypto.randomUUID();
     if (timers.current.has(conversationId)) return;
-    const context: ConversationContext = { type: "meeting", meetingIds: [meetingId], collectionIds: [] };
+    const context: ConversationContext = meetingContext(meetingId);
     const now = new Date().toISOString();
     const message: ChatMessage = {
       id: crypto.randomUUID(), role: "user", content: question, createdAt: now,
@@ -93,14 +97,19 @@ export function useMeetingChat(meetingId: string) {
     let appended = false;
     update(workspace => {
       const saved = workspace.conversations.find(item => item.id === conversationId);
-      if (existing && (!saved || !inMeeting(saved) || saved.meetingIntent !== intent)) return workspace;
+      if (existing && (!saved || !eligible(saved, intent))) return workspace;
+      if (intent === "ask") {
+        message.scopeSnapshot = resolveScope(workspace, context, new Date(now));
+        if (!message.scopeSnapshot.effectiveCount) return workspace;
+      }
       appended = true;
       return {
         ...workspace,
         conversations: [
           {
+            ...saved, ...(intent === "ask" && {origin: saved?.origin ?? { entry: saved ? "legacy" as const : "meeting" as const, meetingId }}),
             id: conversationId, title: saved?.title ?? question.slice(0, 80),
-            context, meetingIntent: intent, messages: [...(saved?.messages ?? []), message],
+            context, meetingIntent: saved ? saved.meetingIntent : intent, messages: [...(saved?.messages ?? []), message],
             createdAt: saved?.createdAt ?? now, updatedAt: now,
           },
           ...workspace.conversations.filter(item => item.id !== conversationId),
@@ -108,7 +117,7 @@ export function useMeetingChat(meetingId: string) {
       };
     });
     if (!appended) return;
-    generate({ conversationId, question, intent, fromClarifications });
+    generate({ conversationId, userMessageId: message.id, question: options.promptId ? chatPrompts[options.promptId] : question, intent, fromClarifications: options.fromClarifications });
     return conversationId;
   }
 
@@ -136,8 +145,8 @@ export function MeetingChat({ chat, conversation, intent, draft, setDraft, onSel
   chat: ReturnType<typeof useMeetingChat>;
   conversation?: Conversation;
   intent: AssistantContext;
-  draft: string;
-  setDraft: (value: string) => void;
+  draft: MeetingChatDraft;
+  setDraft: (draft: MeetingChatDraft) => void;
   onSelectChat: (id: string) => void;
   contextContent?: ReactNode;
   scrollPositions: RefObject<Map<string, number>>;
@@ -147,6 +156,7 @@ export function MeetingChat({ chat, conversation, intent, draft, setDraft, onSel
   reviewingId?: string;
   notify: (message: string) => void;
 }) {
+  const { t } = useLocale();
   const { ready } = useWorkspace();
   const input = useRef<HTMLTextAreaElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -169,15 +179,30 @@ export function MeetingChat({ chat, conversation, intent, draft, setDraft, onSel
 
   function send() {
     if (intent === "legacy") return;
-    const id = chat.send(draft, intent, conversation);
+    const id = chat.send(draft.text, intent, conversation, { promptId: draft.promptId });
     if (!id) return;
-    setDraft("");
+    setDraft({ text: "" });
     onSelectChat(id);
   }
 
   function citation(id: string, label: string) {
     const source = resolveSource(id);
     return <SourceCitation label={label} source={source} onNavigate={() => onSource(id)} />;
+  }
+
+  function sourcesFor(message: ChatMessage) {
+    const meetingId = conversation && originMeeting(conversation);
+    const refs = [...(message.referencedSegments ?? []), ...(message.claimSources ?? []).flatMap(c => c.sources)];
+    return [...new Set(refs.flatMap(ref => ref.meetingId === meetingId && ref.segmentId && resolveSource(ref.segmentId) ? [ref.segmentId] : []))];
+  }
+  function sourceLinks(message: ChatMessage) {
+    const ids = sourcesFor(message);
+    if (ids.length) return <div className="flex flex-wrap gap-2">
+      {ids.map((id,index) => <span key={id}>{citation(id,t("assistant.transcriptSource",{number:index+1}))}</span>)}
+    </div>;
+    const id = conversation && originMeeting(conversation);
+    return id && message.referencedMeetingIds.includes(id) ?
+      <Link href={"/meetings/"+id} className="text-xs underline underline-offset-2">{t("assistant.viewMeeting")}</Link> : null;
   }
 
   async function copyResponse(content: string) {
@@ -187,21 +212,21 @@ export function MeetingChat({ chat, conversation, intent, draft, setDraft, onSel
     });
     try {
       await navigator.clipboard.writeText(readable);
-      notify("Response copied.");
+      notify(t("assistant.copied"));
     } catch {
-      notify("Could not copy the response.");
+      notify(t("assistant.copyFailed"));
     }
   }
 
   return (
     <>
-      <div ref={scroll} role="region" aria-label="Assistant conversation" tabIndex={0}
+      <div ref={scroll} role="region" aria-label={t("assistant.conversation")} tabIndex={0}
         className={assistantConversationClass}
         onScroll={event => scrollPositions.current.set(key, event.currentTarget.scrollTop)}>
         {showIntro && (
           <div className="flex min-h-full items-center">
-            <ChatEmptyState key={intent} intent={intent === "refine-summary" ? intent : "ask"} onChoose={question => {
-              setDraft(question);
+            <ChatEmptyState key={intent} intent={intent === "refine-summary" ? intent : "ask"} onChoose={(text, promptId) => {
+              setDraft({ text, promptId });
               input.current?.focus({ preventScroll: true });
             }} />
           </div>
@@ -222,37 +247,25 @@ export function MeetingChat({ chat, conversation, intent, draft, setDraft, onSel
                   const target = internalReference.exec(reference.href);
                   return target?.[1] === "transcript" ? citation(target[2], reference.label) : reference.label;
                 }}>
-                {message.referencedSegments?.length ? (
-                  <div className="flex flex-wrap gap-2">
-                    {message.referencedSegments.map((ref, index) => (
-                      <span key={ref.meetingId + ":" + ref.segmentId}>
-                        {ref.meetingId === conversation?.context.meetingIds[0] &&
-                          citation(ref.segmentId, "Transcript source " + (index + 1))}
-                      </span>
-                    ))}
-                  </div>
-                ) : message.referencedMeetingIds.includes(conversation?.context.meetingIds[0] ?? "") ? (
-                  <Link href={"/meetings/" + conversation!.context.meetingIds[0]}
-                    className="text-xs underline underline-offset-2">View meeting</Link>
-                ) : null}
+                {sourceLinks(message)}
               </AssistantMessage>
             )}
           </Fragment>)}
-          {status && <ChatGenerationStatus status={status.phase} generatingText={status.request.intent === "refine-summary" || status.request.fromClarifications ? "Preparing your revised summary..." : undefined} onRetry={() => {
+          {status && <ChatGenerationStatus status={status.phase} generatingText={status.request.intent === "refine-summary" || status.request.fromClarifications ? t("proposal.preparing") : undefined} onRetry={() => {
             chat.retry(status.request.conversationId);
             input.current?.focus({ preventScroll: true });
           }} />}
         </div>
       </div>
       {intent === "legacy" ? (
-        <p className="px-5 pb-4 text-xs text-muted-foreground">Previous messages and proposals are available here.</p>
-      ) : <ChatComposer input={input} value={draft} onChange={setDraft} onSend={send}
+        <p className="px-5 pb-4 text-xs text-muted-foreground">{t("assistant.legacyHint")}</p>
+      ) : <ChatComposer input={input} value={draft.text} onChange={text => setDraft({ text })} onSend={send}
         onStop={status?.phase === "generating" ? () => {
           chat.stop(status.request.conversationId);
           input.current?.focus({ preventScroll: true });
         } : undefined}
         disabled={!ready || status?.phase === "generating"}
-        placeholder={placeholders[intent]} context={intent} />}
+        placeholder={t(placeholders[intent])} context={intent} />}
     </>
   );
 }

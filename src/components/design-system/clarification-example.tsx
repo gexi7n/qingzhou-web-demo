@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
+
 import { useState } from "react";
 import { ClarificationFlow } from "@/components/meetings/detail/clarification";
 import type { ClarificationItem } from "@/types/meeting-detail";
@@ -17,6 +19,7 @@ const example: ClarificationItem[] = [
 const sampleAnswers = ["Jordan", "Pilot environment", "Research cohort"];
 
 export function ClarificationExample() {
+  const { t } = useLocale();
   const [items, setItems] = useState(example);
   const [activeId, setActiveId] = useState<string | null | undefined>();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -24,7 +27,7 @@ export function ClarificationExample() {
   return (
     <div className="max-w-sm space-y-4">
       <label className="flex flex-wrap items-center gap-2 text-sm">
-        Clarification preview
+        {t("gallery.clarificationPreview")}
         <select defaultValue="speaker" className="h-8 rounded-md border bg-background px-2" onChange={event => {
           const state = event.target.value;
           setDrafts({});
@@ -38,21 +41,21 @@ export function ClarificationExample() {
             setActiveId(state);
           }
         }}>
-          <option value="speaker">Speaker identification</option>
-          <option value="entity">Entity clarification</option>
-          <option value="decision">Decision clarification</option>
-          <option value="review">Review with confirmed and skipped questions</option>
-          <option value="confirmed">All clarifications confirmed</option>
+          <option value="speaker">{t("clarification.identifySpeaker")}</option>
+          <option value="entity">{t("clarification.identifyTerm")}</option>
+          <option value="decision">{t("clarification.identifyDecision")}</option>
+          <option value="review">{t("gallery.reviewWithConfirmedAndSkippedQuestions")}</option>
+          <option value="confirmed">{t("gallery.allClarificationsConfirmed")}</option>
         </select>
       </label>
       <ClarificationFlow items={items} activeId={activeId} setActiveId={setActiveId}
         drafts={drafts} setDraft={(id, value) => setDrafts(previous => ({ ...previous, [id]: value }))}
         participants={["Jordan", "Riley"]}
         resolveSource={id => id === "pilot" ? sampleSource : undefined}
-        onSource={() => setFeedback("Original transcript · " + sampleSource.text)}
+        onSource={() => setFeedback(t("gallery.originalTranscript") + " " + sampleSource.text)}
         onAnswer={answer => setItems(previous => previous.map(item => item.id === answer.id ? answer : item))}
-        onGenerate={() => setFeedback("The meeting workflow creates a draft for review from the confirmed answers.")}
-        onFinish={() => setFeedback("Clarification paused. The current summary is unchanged.")}
+        onGenerate={() => setFeedback(t("gallery.theMeetingWorkflowCreatesADraftFor"))}
+        onFinish={() => setFeedback(t("gallery.clarificationPausedTheCurrentSummaryIsUnchanged"))}
       />
       <p role="status" className="text-sm text-muted-foreground">{feedback}</p>
     </div>

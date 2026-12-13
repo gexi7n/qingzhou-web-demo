@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useEffect } from "react";
 import { isTextSelection, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
@@ -19,8 +20,8 @@ import { IconActionButton } from "@/components/shared/icon-action-button";
 
 export const formattingMenuKey = "documentFormatting";
 const blockTypes = [
-  ["paragraph", "Text"], ["h1", "Heading 1"], ["h2", "Heading 2"], ["h3", "Heading 3"],
-  ["bulletList", "Bullet list"], ["orderedList", "Numbered list"],
+  ["paragraph", "detail.text"], ["h1", "detail.heading1"], ["h2", "detail.heading2"], ["h3", "detail.heading3"],
+  ["bulletList", "detail.bulletList"], ["orderedList", "detail.numberedList"],
 ] as const;
 
 type BlockType = (typeof blockTypes)[number][0];
@@ -50,6 +51,7 @@ export function restoreDocumentFocus(editor: Editor) {
 }
 
 function BlockTypeSelector({ editor, current }: { editor: Editor; current?: BlockType }) {
+  const { t } = useLocale();
   function choose(type: BlockType) {
     if (type === current) return;
     const chain = formatChange(editor);
@@ -66,24 +68,24 @@ function BlockTypeSelector({ editor, current }: { editor: Editor; current?: Bloc
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="compact" variant="ghost" className="has-[>svg]:px-2" aria-label="Block type">
-          {blockTypes.find(([type]) => type === current)?.[1] ?? "Mixed"}
+        <Button type="button" size="compact" variant="ghost" className="has-[>svg]:px-2" aria-label={t("detail.blockType")}>
+          {t(blockTypes.find(([type]) => type === current)?.[1] ?? "detail.mixed")}
           <ChevronDown aria-hidden className="size-3" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         data-editor-shortcuts=""
-        aria-label="Turn into"
+        aria-label={t("detail.turnInto")}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           restoreDocumentFocus(editor);
         }}
       >
-        <DropdownMenuLabel>Turn into</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("detail.turnInto")}</DropdownMenuLabel>
         {blockTypes.map(([type, label]) => (
           <DropdownMenuItem key={type} onSelect={() => choose(type)}>
-            <span className="size-4">{current === type && <Check className="size-4" aria-label="Current type" />}</span>
-            {label}
+            <span className="size-4">{current === type && <Check className="size-4" aria-label={t("detail.currentType")} />}</span>
+            {t(label)}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -100,6 +102,7 @@ export function DocumentFormattingToolbar({
   linkOpen: boolean;
   onLink: () => void;
 }) {
+  const { t } = useLocale();
   const ui = useEditorState({
     editor,
     selector: ({ editor }) => ({
@@ -160,7 +163,7 @@ export function DocumentFormattingToolbar({
       data-editor-shortcuts=""
       data-formatting-toolbar=""
       role="toolbar"
-      aria-label="Text formatting"
+      aria-label={t("detail.textFormatting")}
       className="z-30 flex items-center gap-1 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -174,9 +177,9 @@ export function DocumentFormattingToolbar({
       <BlockTypeSelector editor={editor} current={ui?.current} />
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-5" />
       {([
-        ["Bold", Bold, ui?.bold, () => formatChange(editor).focus(undefined, { scrollIntoView: false }).toggleBold().run()],
-        ["Italic", Italic, ui?.italic, () => formatChange(editor).focus(undefined, { scrollIntoView: false }).toggleItalic().run()],
-        ["Strikethrough", Strikethrough, ui?.strike, () => formatChange(editor).focus(undefined, { scrollIntoView: false }).toggleStrike().run()],
+        [t("detail.bold"), Bold, ui?.bold, () => formatChange(editor).focus(undefined, { scrollIntoView: false }).toggleBold().run()],
+        [t("detail.italic"), Italic, ui?.italic, () => formatChange(editor).focus(undefined, { scrollIntoView: false }).toggleItalic().run()],
+        [t("detail.strikethrough"), Strikethrough, ui?.strike, () => formatChange(editor).focus(undefined, { scrollIntoView: false }).toggleStrike().run()],
       ] as const).map(([label, Icon, active, apply]) => (
         <IconActionButton
           key={label}
@@ -190,7 +193,7 @@ export function DocumentFormattingToolbar({
         </IconActionButton>
       ))}
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-5" />
-      <IconActionButton label="Link" aria-pressed={!!ui?.link} className={ui?.link ? "bg-muted" : undefined} disabled={ui?.protectedSelection}
+      <IconActionButton label={t("detail.link")} aria-pressed={!!ui?.link} className={ui?.link ? "bg-muted" : undefined} disabled={ui?.protectedSelection}
         onMouseDown={(event) => event.preventDefault()} onClick={onLink}>
         <Link2 />
       </IconActionButton>

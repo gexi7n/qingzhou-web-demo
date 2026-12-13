@@ -1,3 +1,7 @@
+"use client";
+
+import { useLocale } from "@/providers/locale";
+import { SharedTryLabel } from "./shared-try-label";
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import logo from "@/app/icon.png";
@@ -17,7 +21,7 @@ export function SharedMeetingHeader() {
         </div>
         <Button asChild size="compact">
           <a href="https://qingzhouapp.cn/" target="_blank" rel="noopener noreferrer">
-            Try Qingzhou <ArrowUpRight aria-hidden className="size-4" />
+            <SharedTryLabel /> <ArrowUpRight aria-hidden className="size-4" />
           </a>
         </Button>
       </div>
@@ -26,6 +30,7 @@ export function SharedMeetingHeader() {
 }
 
 export function SharedMeetingLayout({ meeting }: { meeting: SharedMeetingSnapshot | null }) {
+  const { t } = useLocale();
   const available = meeting && sharedMeetingViews(meeting).length > 0 ? meeting : null;
   return (
     <>
@@ -42,8 +47,8 @@ export function SharedMeetingLayout({ meeting }: { meeting: SharedMeetingSnapsho
             </>
           ) : <SharedMeetingUnavailable />}
           <footer className="mt-12 space-y-1 border-t pt-5 text-sm text-muted-foreground">
-            <p className="font-medium">Created with Qingzhou</p>
-            <p>Turn your meetings into notes you can shape.</p>
+            <p className="font-medium">{t("sharedView.createdWithQingzhou")}</p>
+            <p>{t("sharedView.turnYourMeetingsIntoNotesYouCan")}</p>
           </footer>
         </PageContainer>
       </main>

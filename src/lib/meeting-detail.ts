@@ -59,6 +59,10 @@ export function formatPlayback(seconds: number) {
   return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
 }
 
+export function citationHasCaption(label: string, startSeconds?: number) {
+  return startSeconds === undefined || label.trim() !== formatPlayback(startSeconds);
+}
+
 export function segmentAt(segments: TranscriptSegment[], seconds: number) {
   return segments.find(
     (line) => seconds >= line.startSeconds && seconds < line.endSeconds,

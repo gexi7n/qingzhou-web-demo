@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { accessCookie, validSession } from "@/lib/access";
 import { WorkspaceProvider } from "@/providers/workspace";
+import ChatLayout from "@/components/chat/chat-layout";
 import { AppShell } from "@/components/layout/app-shell";
 
 export default async function WorkspaceLayout({
@@ -13,7 +14,7 @@ export default async function WorkspaceLayout({
     redirect("/login");
   return (
     <WorkspaceProvider>
-      <AppShell>{children}</AppShell>
+      <ChatLayout><AppShell>{children}</AppShell></ChatLayout>
     </WorkspaceProvider>
   );
 }

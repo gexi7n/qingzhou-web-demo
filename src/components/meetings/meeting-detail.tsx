@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/providers/locale";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +17,7 @@ import {
   Share2,
   Sparkles,
 } from "lucide-react";
-import { MeetingChat, useMeetingChat } from "@/components/assistant/meeting-chat";
+import { MeetingChat, useMeetingChat, type MeetingChatDraft } from "@/components/assistant/meeting-chat";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -54,6 +55,7 @@ import {
 } from "@/lib/consultant-reports";
 import { buildDemoConsultantReport, recoverConsultantReportAttempt, runConsultantReportAttempt } from "@/lib/consultant-report-generation";
 import {
+  citationHasCaption,
   regenerateTranscriptSummary,
   regeneratedSummary,
   saveTranscript,
@@ -69,6 +71,7 @@ import type {
   MeetingDetailRecord,
   MeetingTab,
 } from "@/types/meeting-detail";
+import { MembershipDialog } from "@/components/collections/membership-dialog";
 import { MeetingActions } from "./meeting-actions";
 import { StatusBadge } from "./status-badge";
 import { actionItemDraftIsDirty, type ActionItemDraft } from "./detail/action-item-editor";
@@ -85,6 +88,9 @@ import {
   type SourceOrigin,
   type SourceReadingPosition,
 } from "./detail/citation-return";
+import { crossedMeeting, meetingContext, meetingMode, ordinary, originMeeting } from "@/lib/conversation-identity";
+import { useChatHistory } from "../chat/chat-layout";
+import { ChatSourceReturn } from "../chat/chat-source-return";
 import { SourceCitation } from "./detail/source-citation";
 import { DocumentContent } from "@/components/shared/document-editor/document-content";
 import { DocumentEditor } from "@/components/shared/document-editor/document-editor";
@@ -103,12 +109,12 @@ import {
   type TranscriptFilters,
 } from "./detail/transcript";
 
-const views: { id: MeetingTab; label: string }[] = [
-  { id: "summary", label: "Summary" },
-  { id: "insights", label: "Insights" },
-  { id: "actions", label: "Action Items" },
-  { id: "transcript", label: "Transcript" },
-];
+const views = [
+  { id: "summary", label: "meeting.summary" },
+  { id: "insights", label: "meeting.insights" },
+  { id: "actions", label: "meeting.actionItems" },
+  { id: "transcript", label: "meeting.transcript" },
+] as const satisfies readonly { id: MeetingTab; label: string }[];
 const sourceOriginTab = { summary: "summary", "action-items": "actions", "consultant-report": "insights" } as const;
 
 function backToCollection(value: string | null, memberships: string[]) {
@@ -119,13 +125,14 @@ function backToCollection(value: string | null, memberships: string[]) {
 }
 
 export function MeetingDetail({ id }: { id: string }) {
+  const { t } = useLocale();
   const { ready, data } = useWorkspace();
   const meeting = data.meetings.find((item) => item.id === id);
   if (!ready)
     return (
       <div
         className="mx-auto max-w-[900px] px-5 py-8"
-        aria-label="Loading meeting"
+        aria-label={t("detail.loadingMeeting")}
       >
         <Skeleton className="h-32" />
       </div>
@@ -133,12 +140,12 @@ export function MeetingDetail({ id }: { id: string }) {
   if (!meeting)
     return (
       <div className="mx-auto max-w-[900px] space-y-4 px-5 py-8">
-        <h1 className="text-2xl font-semibold">Meeting not found</h1>
+        <h1 className="text-2xl font-semibold">{t("detail.meetingNotFound")}</h1>
         <p className="text-sm text-muted-foreground">
-          This meeting may have been removed from the workspace.
+          {t("detail.thisMeetingMayHaveBeenRemovedFrom")}
         </p>
         <Button asChild variant="outline">
-          <Link href="/meetings">Back to Meetings</Link>
+          <Link href="/meetings">{t("list.back")}</Link>
         </Button>
       </div>
     );
@@ -146,6 +153,7 @@ export function MeetingDetail({ id }: { id: string }) {
 }
 
 function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
+  const { t, locale } = useLocale();
   const router = useRouter();
   const query = useSearchParams();
   const { data, update, notify } = useWorkspace();
@@ -154,11 +162,13 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   const assistantHeading = useRef<HTMLHeadingElement>(null);
   const assistantEntry = useRef<HTMLButtonElement>(null);
   const assistantAsk = useRef<HTMLButtonElement>(null);
+  const [manageCollections,setManageCollections]=useState(false);
   const [open, setOpen] = useState(false);
   const [intent, setIntent] = useState<AssistantContext>("ask");
   const chat = useMeetingChat(meeting.id);
+  const sharedChat = useChatHistory();
   const [selectedConversations, setSelectedConversations] = useState<Partial<Record<AssistantContext, string | null>>>({});
-  const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
+  const [chatDrafts, setChatDrafts] = useState<Record<string, MeetingChatDraft>>({});
   const [clarificationDrafts, setClarificationDrafts] = useState<Record<string, string>>({});
   const [activeClarification, setActiveClarification] = useState<string | null>();
   const conversationScroll = useRef(new Map<string, number>());
@@ -226,12 +236,13 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     meeting.status === "Completed" || meeting.status === "Needs Clarification";
   const requestedTab = query.get("tab");
   const tab = views.find((view) => view.id === requestedTab)?.id ?? "summary";
-  const source = query.get("source") ?? undefined;
+  const transcriptById = useMemo(() => new Map(details.transcript.map((line) => [line.id, line])), [details.transcript]);
+  const requestedSource = query.get("source");
+  const source = requestedSource && transcriptById.has(requestedSource) ? requestedSource : undefined;
   const activeSourceVisit =
     tab === "transcript" && sourceVisit?.meetingId === meeting.id && sourceVisit.segmentId === source
       ? sourceVisit
       : null;
-  const transcriptById = useMemo(() => new Map(details.transcript.map((line) => [line.id, line])), [details.transcript]);
   const action = query.get("action");
   const currentSource = source ? transcriptById.get(source) : undefined;
   const collections = data.collections.filter((collection) =>
@@ -249,15 +260,15 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     (item) => item.status !== "confirmed",
   );
   const meetingChats = useMemo(() => data.conversations
-    .filter((item) => item.context.type === "meeting" &&
-      item.context.meetingIds.length === 1 && item.context.meetingIds[0] === meeting.id)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [data.conversations, meeting.id]);
+    .filter(item => originMeeting(item) === meeting.id)
+    .sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt)), [data.conversations, meeting.id]);
   const conversationId = selectedConversations[intent];
-  const currentChats = meetingChats.filter(item => (item.meetingIntent ?? "legacy") === intent);
-  const savedChat = conversationId === null ? undefined
-    : currentChats.find(item => item.id === conversationId) ?? currentChats[0];
-  const chatKey = savedChat?.id ?? intent + ":empty";
-  const chatDraft = chatDrafts[chatKey] ?? "";
+  const currentChats = meetingChats.filter(item => meetingMode(item) === intent);
+  const savedChat = conversationId === undefined ? currentChats[0] : currentChats.find(item => item.id === conversationId);
+  const cross = !!savedChat && ordinary(savedChat) && crossedMeeting(savedChat, meeting.id);
+  const chatKey = savedChat?.id ?? (intent === "ask" ? "new:meeting:"+meeting.id : intent+":empty");
+  const sharedDraft = sharedChat.drafts[chatKey];
+  const chatDraft = intent === "ask" ? {text:sharedDraft?.value ?? "", promptId:sharedDraft?.promptId} : chatDrafts[chatKey] ?? { text: "" };
   const chatStatus = savedChat && chat.statuses[savedChat.id];
   const activeReview = tab === "summary" && review && (
     review.state !== "draft" || meetingChats.some(conversation => conversation.messages.some(message =>
@@ -284,12 +295,12 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
 
   const peopleById = new Map(data.people.map((person) => [person.id, person]));
   const personName = (id: string) =>
-    peopleById.get(id)?.name ?? "Unknown participant";
+    peopleById.get(id)?.name ?? t("detail.unknownParticipant");
   const speakerName = (id: string) => {
     const speaker = details.speakers.find((item) => item.id === id);
     return (
       speaker?.displayName ??
-      (speaker?.personId ? personName(speaker.personId) : "Unknown speaker")
+      (speaker?.personId ? personName(speaker.personId) : t("detail.unknownSpeaker"))
     );
   };
   function speakerAppearance(id: string) {
@@ -385,7 +396,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     if (position.type === "consultant-report" && !reports.some(report =>
       report.id === position.reportId && report.meetingId === meeting.id && consultantReportStatus(report) === "ready"
     )) {
-      notify("This consultant report is no longer available.");
+      notify(t("detail.thisConsultantReportIsNoLongerAvailable"));
       return;
     }
     pendingSourceReturn.current = position;
@@ -529,7 +540,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       write(result, false);
     }
     if (changed && !(result.status === "failed" && result.generationError === "interrupted")) {
-      notify(result.status === "ready" ? "Consultant report is ready" : "Couldn't generate consultant report");
+      notify(result.status === "ready" ? t("detail.consultantReportIsReady") : t("detail.couldnTGenerateConsultantReport"));
     }
   }
 
@@ -585,7 +596,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     } catch {
       // The failed row remains available if the retry cannot start.
     }
-    notify("Could not start the report. Try again.");
+    notify(t("detail.couldNotStartTheReportTryAgain"));
   }
 
   function generateMeetingHealth() {
@@ -602,7 +613,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         saved = true;
         return { ...previous, health };
       }, true);
-      if (saved) notify("Demo meeting health analysis is ready for " + meeting.title + ".");
+      if (saved) notify(t("detail.demoMeetingHealthAnalysisIsReadyFor", { title: meeting.title }));
     });
   }
 
@@ -621,21 +632,21 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       return saveTranscript(previous, segments, false);
     });
     if (!saved) {
-      notify("The transcript changed before saving. Review your edits and try again.");
+      notify(t("detail.theTranscriptChangedBeforeSavingReviewYour"));
       return false;
     }
 
     if (!regenerateSummary) {
-      notify("Transcript updated.");
+      notify(t("detail.transcriptUpdated"));
       return true;
     }
 
     try {
       changeDetails(regenerateTranscriptSummary);
       changeTab("summary");
-      notify("Transcript updated and mock summary regenerated.");
+      notify(t("detail.transcriptUpdatedAndMockSummaryRegenerated"));
     } catch {
-      notify("Transcript updated. Summary regeneration failed. The previous summary was kept.");
+      notify(t("detail.transcriptUpdatedSummaryRegenerationFailedThePrevious"));
     }
     return true;
   }
@@ -699,9 +710,9 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         }, { readLatest: true });
       } else update(markProposal, { requirePersistence: true });
       setReview(undefined);
-      notify(state === "applied" ? "Changes applied to summary." : "Your saved summary remains unchanged.");
+      notify(state === "applied" ? t("proposal.appliedNotice") : t("proposal.discardedNotice"));
     } catch {
-      notify(state === "applied" ? "Could not apply this revision. Review the latest saved summary and try again." : "Could not discard this revision. Try again.");
+      notify(state === "applied" ? t("proposal.applyFailed") : t("proposal.discardFailed"));
     }
   }
 
@@ -719,12 +730,12 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
     if (!saved && requirePersistence) throw new Error("meeting unavailable");
     closeSummaryEditor();
     changeTab("summary");
-    notify("Meeting summary updated.");
+    notify(t("detail.meetingSummaryUpdated"));
   }
 
   function startSummaryEditing() {
     if (!preparedSummary) {
-      notify("This summary contains formatting the editor cannot safely preserve.");
+      notify(t("detail.thisSummaryContainsFormattingTheEditorCannot"));
       return;
     }
     restoreSummaryFocus.current = true;
@@ -741,8 +752,8 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       return null;
     } catch (error) {
       return error instanceof Error && error.message === "summary changed"
-        ? "The saved summary changed while you were editing. Your draft is still open."
-        : "Could not save the summary. Your draft is still open.";
+        ? t("detail.theSavedSummaryChangedWhileYouWere")
+        : t("detail.couldNotSaveTheSummaryYourDraft");
     }
   }
 
@@ -760,13 +771,14 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         </button>
       );
     }
+    const source = citationSource(id);
     return (
       <>
-        {reference.label}{" "}
+        {citationHasCaption(reference.label, source?.startSeconds) && <>{reference.label}{" "}</>}
         <span data-summary-citation={origin.citationId}>
           <SourceCitation
             label={reference.label}
-            source={citationSource(id)}
+            source={source}
             active={playback.source === id}
             onNavigate={() => openCitation(id, { type: "summary", ...origin })}
           />
@@ -782,7 +794,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
 
   const revisionNotice = details.summarySourceTranscriptRevision < details.transcriptRevision && (
     <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
-      This summary predates the latest transcript revision.
+      {t("detail.thisSummaryPredatesTheLatestTranscriptRevision")}
     </p>
   );
 
@@ -815,16 +827,13 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
   function selectAssistantConversation(id: string) {
     const conversation = meetingChats.find(item => item.id === id);
     if (!conversation) return;
-    const mode = conversation.meetingIntent ?? "legacy";
+    if (ordinary(conversation) && crossedMeeting(conversation, meeting.id)) {
+      router.push("/chat/"+encodeURIComponent(id));
+      return;
+    }
+    const mode = meetingMode(conversation);
     setIntent(mode);
     setSelectedConversations(previous => ({ ...previous, [mode]: id }));
-    if (mode === "ask" && id !== currentChats[0]?.id) {
-      const now = new Date().toISOString();
-      update(workspace => ({
-        ...workspace,
-        conversations: workspace.conversations.map(item => item.id === id ? { ...item, updatedAt: now } : item),
-      }));
-    }
   }
 
   const clarification = intent === "clarification" && (
@@ -843,7 +852,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       }))}
       generating={chatStatus?.phase === "generating"}
       onGenerate={() => {
-        const id = chat.send("Generate a revised summary from confirmed clarifications.", "clarification", savedChat, true);
+        const id = chat.send(t("clarification.requestRevision"), "clarification", savedChat, { fromClarifications: true });
         if (id) setSelectedConversations(previous => ({ ...previous, clarification: id }));
       }}
       onFinish={closeAssistant}
@@ -860,6 +869,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           : "min-w-0 flex-1 overflow-y-auto"}
       >
         <PageContainer layout="document">
+          <ChatSourceReturn meeting={meeting} />
           <header className="mb-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="min-w-0 flex-1 basis-52 text-[28px] leading-9 font-semibold tracking-tight break-words">
@@ -877,14 +887,14 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       onClick={(event) => openAssistant("ask", event.currentTarget)}
                     >
                       <MessageCircle />
-                      Ask AI
+                      {t("assistant.askAI")}
                     </Button>
                     <Separator
                       orientation="vertical"
                       className="mx-1 data-[orientation=vertical]:h-5"
                     />
                     <IconActionButton
-                      label="Share meeting"
+                      label={t("share.dialogTitle")}
                       onClick={event => {
                         shareTrigger.current = event.currentTarget;
                         setShare({});
@@ -924,9 +934,9 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span>
                   <time dateTime={meeting.start}>
-                    {meetingDateTimeLabel(meeting.start)}
+                    {meetingDateTimeLabel(meeting.start, locale)}
                   </time>{" "}
-                  · {meeting.minutes} min
+                  · {meeting.minutes} {t("detail.min")}
                 </span>
                 {!isReady && <StatusBadge status={meeting.status} />}
               </div>
@@ -948,14 +958,14 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                     {collections.length === 1 ? (
                       <span className="inline-flex min-w-0 items-center gap-1.5">
                         <FolderClosed className="size-3.5 shrink-0" />
-                        <span className="truncate">{firstCollection.name}</span>
+                        <Link href={"/collections/"+encodeURIComponent(firstCollection.id)} className="truncate hover:underline">{firstCollection.name}</Link>
                       </span>
                     ) : (
                       <Popover>
                         <PopoverTrigger asChild>
                           <button
                             type="button"
-                            aria-label={`Collections: ${firstCollection.name} +${collections.length - 1}`}
+                            aria-label={t("detail.collectionOverflow", { name: firstCollection.name, count: collections.length - 1 })}
                             className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:outline-hidden focus-visible:underline focus-visible:decoration-dotted focus-visible:decoration-2 focus-visible:underline-offset-2"
                           >
                             <FolderClosed className="size-3.5 shrink-0" />
@@ -969,12 +979,12 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                           </button>
                         </PopoverTrigger>
                         <PopoverContent
-                          aria-label="Collections"
+                          aria-label={t("nav.collections")}
                           align="start"
                           sideOffset={8}
                           className="w-56 space-y-2 p-3"
                         >
-                          <PopoverTitle>Collections</PopoverTitle>
+                          <PopoverTitle>{t("nav.collections")}</PopoverTitle>
                           <ul className="max-h-56 space-y-2 overflow-y-auto">
                             {collections.map(({ id, name }) => (
                               <li
@@ -982,9 +992,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                                 className="flex items-start gap-2 text-sm"
                               >
                                 <FolderClosed className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                                <span className="min-w-0 break-words">
-                                  {name}
-                                </span>
+                                <Link href={"/collections/"+encodeURIComponent(id)} className="min-w-0 break-words hover:underline">{name}</Link>
                               </li>
                             ))}
                           </ul>
@@ -993,6 +1001,8 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                     )}
                   </span>
                 )}
+                <button id="meeting-memberships" className="text-xs text-muted-foreground hover:underline" onClick={()=>setManageCollections(true)}>{t(firstCollection?"membership.manage":"list.addCollections")}</button>
+                {manageCollections && <MembershipDialog kind="meeting" id={meeting.id} close={()=>setManageCollections(false)} returnFocus={()=>document.getElementById("meeting-memberships")?.focus()}/>}
               </div>
             </div>
           </header>
@@ -1001,26 +1011,26 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
               <h2 className="flex items-center gap-2 font-semibold">
                 <CircleAlert className="size-4 text-muted-foreground" />
                 {meeting.status === "Processing"
-                  ? "Meeting is processing"
-                  : "Meeting processing failed"}
+                  ? t("detail.meetingIsProcessing")
+                  : t("detail.meetingProcessingFailed")}
               </h2>
               <p className="text-sm text-muted-foreground">
                 {meeting.status === "Processing"
-                  ? "The summary and transcript will appear when processing is complete."
-                  : "The source could not be processed. Return to Meetings to open another record."}
+                  ? t("detail.theSummaryAndTranscriptWillAppearWhen")
+                  : t("detail.theSourceCouldNotBeProcessedReturn")}
               </p>
               {meeting.status === "Failed" && (
                 <Button asChild variant="outline" size="sm">
-                  <Link href="/meetings">Back to Meetings</Link>
+                  <Link href="/meetings">{t("list.back")}</Link>
                 </Button>
               )}
             </section>
           ) : (
             <RadixTabs
-              label="Meeting workspace"
+              label={t("detail.meetingWorkspace")}
               value={tab}
               change={requestTab}
-              views={views}
+              views={views.map(view => ({ ...view, label: t(view.label) }))}
               keepMounted="insights"
               listClassName={
                 tab === "summary" ? "mb-4" : undefined
@@ -1046,10 +1056,10 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       }
                       onRetryReport={retryReport}
                       onRenameReport={(id, title) =>
-                        saveReportChange((previous) => renameConsultantReport(previous, id, title), "Report renamed.")
+                        saveReportChange((previous) => renameConsultantReport(previous, id, title), t("detail.reportRenamed"))
                       }
                       onDeleteReport={(id) =>
-                        saveReportChange((previous) => removeConsultantReport(previous, id), "Report deleted.")
+                        saveReportChange((previous) => removeConsultantReport(previous, id), t("detail.reportDeleted"))
                       }
                       onReportDocumentAction={(action, reportId, trigger) => {
                         if (action === "share") {
@@ -1077,7 +1087,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                           ...previous,
                           actions: [item, ...previous.actions],
                         }));
-                        notify("Action item added.");
+                        notify(t("detail.actionItemAdded"));
                       }}
                       onEdit={(id, changes) => {
                         changeDetails((previous) => ({
@@ -1086,14 +1096,14 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                             item.id === id ? { ...item, ...changes } : item,
                           ),
                         }));
-                        notify("Action item updated.");
+                        notify(t("detail.actionItemUpdated"));
                       }}
                       onDelete={(id) => {
                         changeDetails((previous) => ({
                           ...previous,
                           actions: previous.actions.filter((item) => item.id !== id),
                         }));
-                        notify("Action item deleted.");
+                        notify(t("detail.actionItemDeleted"));
                       }}
                       sourceFor={citationSource}
                       initialView={restoredActionView}
@@ -1169,7 +1179,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                   <div className="space-y-6">
                     <div
                       role="group"
-                      aria-label="Summary toolbar"
+                      aria-label={t("detail.summaryToolbar")}
                       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-transparent"
                     >
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1178,7 +1188,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                           onClick={(event) => openAssistant("refine-summary", event.currentTarget)}
                         >
                           <Sparkles />
-                          Refine summary
+                          {t("assistant.refineSummary")}
                         </Button>
                         {pending.length > 0 ? (
                           <Tooltip>
@@ -1186,11 +1196,11 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                               <Button
                                 variant="soft"
                                 softTone="amber"
-                                aria-label={`Clarify, ${pending.length} pending ${pending.length === 1 ? "item" : "items"}`}
+                                aria-label={t(pending.length === 1 ? "detail.clarifyOne" : "detail.clarifyOther", { count: pending.length })}
                                 onClick={(event) => openAssistant("clarification", event.currentTarget)}
                               >
                                 <MessageCircleQuestion className="size-4" />
-                                Clarify
+                                {t("assistant.clarify")}
                                 <span className="rounded-sm bg-warning-soft-hover px-1.5 tabular-nums">
                                   {pending.length}
                                 </span>
@@ -1200,17 +1210,14 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                               className="max-w-64"
                               sideOffset={5}
                             >
-                              {pending.length}{" "}
-                              {pending.length === 1 ? "item" : "items"} may
-                              need clarification. Improve the accuracy of your
-                              meeting summary.
+                              {t(pending.length === 1 ? "detail.clarifyHintOne" : "detail.clarifyHintOther", { count: pending.length })}
                             </TooltipContent>
                           </Tooltip>
                         ) : (
                           details.clarifications.length > 0 && (
                             <Button variant="secondary" size="compact" className="bg-muted shadow-none"
                               onClick={(event) => openAssistant("clarification", event.currentTarget)}>
-                              <MessageCircleQuestion className="size-4" /> Clarify
+                              <MessageCircleQuestion className="size-4" /> {t("assistant.clarify")}
                             </Button>
                           )
                         )}
@@ -1218,22 +1225,22 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
                         <IconActionButton
                           ref={summaryEditTrigger}
-                          label="Edit"
+                          label={t("detail.edit")}
                           onClick={startSummaryEditing}
                         >
                           <Pencil />
                         </IconActionButton>
                         <IconActionButton
-                          label="Copy"
+                          label={t("detail.copy")}
                           onClick={async () => {
                             try {
                               await navigator.clipboard.writeText(
                                 details.summaryDocument,
                               );
-                              notify("Meeting summary copied.");
+                              notify(t("detail.meetingSummaryCopied"));
                             } catch {
                               notify(
-                                "Clipboard unavailable. Use Export summary to download it.",
+                                t("detail.clipboardUnavailableUseExportSummaryToDownload"),
                               );
                             }
                           }}
@@ -1243,9 +1250,9 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <IconActionButton
-                              label="Summary actions"
+                              label={t("detail.summaryActions")}
                               ref={summaryActionsTrigger}
-                              tooltip="More summary actions"
+                              tooltip={t("detail.moreSummaryActions")}
                             >
                               <Ellipsis />
                             </IconActionButton>
@@ -1259,7 +1266,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                               onSelect={() => setRegenerate(true)}
                             >
                               <RefreshCw />
-                              Regenerate summary
+                              {t("detail.regenerateSummary")}
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onSelect={() => {
@@ -1269,7 +1276,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                               }}
                             >
                               <Download />
-                              Export summary
+                              {t("detail.exportSummary")}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -1302,21 +1309,31 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
         meeting={meeting}
         intent={intent}
         layout={assistantLayout}
-        conversations={meetingChats}
-        conversationHref={intent === "ask" && savedChat && !chatDraft.trim() && !chatStatus ? "/chat/" + savedChat.id : undefined}
+        conversations={meetingChats.map(c => ({id:c.id, title:c.title, meetingIntent:meetingMode(c) === "legacy" ? undefined : (ordinary(c) ? "ask" : c.meetingIntent),
+          cross:ordinary(c) && crossedMeeting(c,meeting.id)}))}
+        conversationHref={intent === "ask" && chatStatus?.phase !== "generating"
+          ? savedChat ? "/chat/"+encodeURIComponent(savedChat.id) : "/chat?new="+encodeURIComponent("meeting:"+meeting.id) : undefined}
+        expandBusy={intent === "ask" && chatStatus?.phase === "generating"}
+        onExpand={() => { if (!savedChat) sharedChat.saveScope(chatKey, meetingContext(meeting.id)); }}
         onSelectChat={selectAssistantConversation}
+        onDeleted={id=>{if(savedChat?.id===id)setSelectedConversations(previous=>({...previous,ask:null}));}}
         onNewChat={() => {
           setSelectedConversations(previous => ({ ...previous, ask: null }));
           focusAssistantComposer();
         }}
       >
-        <MeetingChat
+        {cross ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-5 text-center">
+          <MessageCircle aria-hidden className="size-6 text-muted-foreground"/><h3 className="font-semibold">{t("chat.continueTitle")}</h3>
+          <p className="text-sm text-muted-foreground">{t("chat.continueHint")}</p>
+          <Button asChild><Link href={"/chat/"+savedChat!.id}>{t("chat.openOriginal")}</Link></Button>
+          <Button variant="outline" onClick={()=>setSelectedConversations(previous=>({...previous,ask:null}))}>{t("chat.newMeetingDraft")}</Button>
+        </div> : <MeetingChat
           key={chatKey}
           chat={chat}
           conversation={savedChat}
           intent={intent}
           draft={chatDraft}
-          setDraft={(draft) => setChatDrafts(previous => ({ ...previous, [chatKey]: draft }))}
+          setDraft={draft => intent === "ask" ? sharedChat.saveDraft(chatKey,draft.text,draft.promptId) : setChatDrafts(previous => ({ ...previous, [chatKey]: draft }))}
           onSelectChat={(id) => {
             setSelectedConversations(previous => ({ ...previous, [intent]: id }));
             focusAssistantComposer();
@@ -1328,14 +1345,14 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
           onSummaryProposal={reviewProposal}
           reviewingId={reviewId}
           notify={notify}
-        />
+        />}
       </MeetingAssistantPanel>
       <DiscardChangesDialog
         description={actionEditor
-          ? "Your changes to this action item will not be saved."
+          ? t("detail.yourChangesToThisActionItemWill")
           : summaryDraft
-            ? "Your changes to the summary will not be saved."
-            : "Your changes to the transcript will not be saved."}
+            ? t("detail.yourChangesToTheSummaryWillNot")
+            : t("detail.yourChangesToTheTranscriptWillNot")}
         open={editorNavigation.confirming}
         cancel={editorNavigation.cancel}
         discard={editorNavigation.discard}
@@ -1361,9 +1378,9 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
       )}
       {regenerate && (
         <ConfirmDialog
-          title="Regenerate meeting summary?"
-          description="Replace the current summary with a mock recap of the saved transcript."
-          action="Regenerate summary"
+          title={t("detail.regenerateMeetingSummary")}
+          description={t("detail.replaceTheCurrentSummaryWithAMock")}
+          action={t("detail.regenerateSummary")}
           close={() => setRegenerate(false)}
           onConfirm={() =>
             editorNavigation.guard(() =>

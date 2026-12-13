@@ -1,4 +1,6 @@
 "use client";
+import { meetingCount } from "@/lib/i18n/messages";
+import { useLocale } from "@/providers/locale";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarRange, ChevronDown, Activity, Gauge } from "lucide-react";
@@ -25,6 +27,7 @@ import {
 import { aggregateActivity, activityWeeks, intensity } from "@/lib/activity";
 import { usage } from "@/lib/workspace-model";
 export function SidebarUtilities() {
+  const { t, locale } = useLocale();
   const { data, ready } = useWorkspace();
   const { state, isMobile, setOpenMobile } = useSidebar();
   const [compact, setCompact] = useState(false);
@@ -68,16 +71,18 @@ export function SidebarUtilities() {
               .slice(i * 7, i * 7 + 7)
               .find((day) => day.date.getDate() === 1);
             const month = monthStart ?? (i === 0 ? week : undefined);
+            // A short first month can put two labels in adjacent week columns.
+            const adjacentMonth = i === 0 && days.slice(7, 14).some(day => day.date.getDate() === 1);
             return (
-              <span key={week.key}>
-                {month?.date.toLocaleDateString("en-US", { month: "short" })}
+              <span key={week.key} className={adjacentMonth ? "w-max justify-self-end whitespace-nowrap" : "whitespace-nowrap"}>
+                {month?.date.toLocaleDateString(locale, { month: "short" })}
               </span>
             );
           })}
       </div>
       <div className="flex gap-1">
         <div className="grid w-4 shrink-0 grid-rows-7 gap-[3px] text-[9px] text-muted-foreground">
-          {["M", "", "W", "", "F", "", ""].map((x, i) => (
+          {(locale === "zh-CN" ? ["一", "", "三", "", "五", "", ""] : ["M", "", "W", "", "F", "", ""]).map((x, i) => (
             <span key={i}>{x}</span>
           ))}
         </div>
@@ -85,13 +90,13 @@ export function SidebarUtilities() {
           {days.map((d) => {
             const metric = totals.get(d.key) ?? { count: 0, minutes: 0 };
             const label =
-              d.date.toLocaleDateString("en-US", { dateStyle: "full" }) +
+              d.date.toLocaleDateString(locale, { dateStyle: "full" }) +
               " · " +
               (d.future
-                ? "Future date"
+                ? t("usage.future")
                 : metric.count
-                  ? metric.count + " meetings · " + metric.minutes + " min"
-                  : "No meetings recorded");
+                  ? meetingCount(locale, metric.count) + " · " + t("list.minutes", { minutes: metric.minutes })
+                  : t("usage.noMeetings"));
             return (
               <Tooltip key={d.key}>
                 <TooltipTrigger asChild>
@@ -129,7 +134,7 @@ export function SidebarUtilities() {
         </div>
       </div>
       <div className="mt-2 flex justify-end gap-1 text-[9px] text-muted-foreground">
-        Less{" "}
+        {t("usage.less")}{" "}
         {[0, 1, 2, 3, 4].map((n) => (
           <span
             key={n}
@@ -137,7 +142,7 @@ export function SidebarUtilities() {
             style={{ background: "var(--activity-level-" + n + ")" }}
           />
         ))}{" "}
-        More
+        {t("usage.more")}
       </div>
     </>
   );
@@ -145,12 +150,12 @@ export function SidebarUtilities() {
   const amount = isFree
     ? stats.remaining
     : Math.round((sub.usedMinutes / 60) * 10) / 10;
-  const unit = isFree ? "min remaining" : "hrs recorded";
-  const dateShort = new Date(sub.nextResetAt).toLocaleDateString("en-US", {
+  const unit = isFree ? t("usage.remaining") : t("usage.hours");
+  const dateShort = new Date(sub.nextResetAt).toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
   });
-  const expires = new Date(sub.expiresAt).toLocaleDateString("en-US", {
+  const expires = new Date(sub.expiresAt).toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -165,7 +170,7 @@ export function SidebarUtilities() {
     <section className="grid gap-2 rounded-lg border bg-card p-3 text-xs">
       {collapsed ? (
         <h2 id="usage-popover-title" className="text-[13px] font-medium">
-          Monthly usage
+          {t("usage.monthly")}
         </h2>
       ) : (
         <button
@@ -174,7 +179,7 @@ export function SidebarUtilities() {
           aria-expanded={showUsage}
           onClick={() => setUsageOpen(!showUsage)}
         >
-          Monthly usage
+          {t("usage.monthly")}
           <ChevronDown
             className={showUsage ? "size-3.5" : "size-3.5 -rotate-90"}
             aria-hidden
@@ -199,7 +204,7 @@ export function SidebarUtilities() {
             <>
               <div
                 role="progressbar"
-                aria-label="Monthly minutes used"
+                aria-label={t("usage.used")}
                 aria-valuenow={stats.progress}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -218,13 +223,13 @@ export function SidebarUtilities() {
                       : "tabular-nums"
                   }
                 >
-                  {Math.max(0, sub.usedMinutes)} / {sub.monthlyQuotaMinutes} min
+                  {Math.max(0, sub.usedMinutes)} / {t("list.minutes", { minutes: sub.monthlyQuotaMinutes })}
                 </span>
-                <span>{dateShort} reset</span>
+                <span>{t("usage.reset", { date: dateShort })}</span>
               </div>
             </>
           ) : (
-            <p className="text-muted-foreground">Valid until {expires}</p>
+            <p className="text-muted-foreground">{t("usage.valid", { date: expires })}</p>
           )}
           <Button
             variant="outline"
@@ -235,7 +240,7 @@ export function SidebarUtilities() {
               setDialog(true);
             }}
           >
-            {isFree ? "Upgrade to Pro" : "Manage subscription"}
+            {isFree ? t("usage.upgrade") : t("usage.manage")}
           </Button>
         </>
       )}
@@ -247,12 +252,12 @@ export function SidebarUtilities() {
         ref={root}
         className="min-h-10"
         aria-busy="true"
-        aria-label="Loading usage"
+        aria-label={t("usage.loading")}
       />
     );
   const utilities = [
-    { id: "usage", label: "Usage", Icon: Gauge },
-    { id: "activity", label: "Meeting Activity", Icon: CalendarRange },
+    { id: "usage", label: t("usage.title"), Icon: Gauge },
+    { id: "activity", label: t("usage.activity"), Icon: CalendarRange },
   ] as const;
 
   return (
@@ -293,7 +298,7 @@ export function SidebarUtilities() {
                       id="activity-popover-title"
                       className="mb-3 text-[13px] font-medium"
                     >
-                      Meeting Activity
+                      {t("usage.activity")}
                     </h2>
                     {heatmap}
                   </>
@@ -312,7 +317,7 @@ export function SidebarUtilities() {
               onClick={() => setActivityOpen(!showActivity)}
               aria-expanded={showActivity}
             >
-              Meeting Activity
+              {t("usage.activity")}
               <ChevronDown
                 className={showActivity ? "size-3" : "size-3 -rotate-90"}
                 aria-hidden
@@ -326,17 +331,16 @@ export function SidebarUtilities() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {sub.plan === "free" ? "Upgrade to Pro" : "Subscription"}
+              {sub.plan === "free" ? t("usage.upgrade") : t("usage.subscription")}
             </DialogTitle>
             <DialogDescription>
-              Demo subscription controls are available in Settings. Plan changes
-              here simulate usage for review.
+              {t("usage.hint")}
             </DialogDescription>
           </DialogHeader>
           <p>
             {sub.plan === "free"
-              ? stats.remaining + " minutes remaining"
-              : sub.usedMinutes + " meeting minutes this month"}
+              ? t("usage.left", { count: stats.remaining })
+              : t("usage.recorded", { count: sub.usedMinutes })}
           </p>
           <Button asChild variant="outline">
             <Link
@@ -346,13 +350,13 @@ export function SidebarUtilities() {
                 setOpenMobile(false);
               }}
             >
-              Open Settings and demo controls
+              {t("usage.settings")}
             </Link>
           </Button>
           <Button asChild variant="ghost">
             <Link href="/meetings" onClick={() => setDialog(false)}>
               <Activity />
-              View meetings
+              {t("usage.view")}
             </Link>
           </Button>
         </DialogContent>

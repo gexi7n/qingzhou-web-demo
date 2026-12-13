@@ -1,5 +1,7 @@
 "use client";
+import { useLocale } from "@/providers/locale";
 import { useEffect, useState } from "react";
+import { meetingCount } from "@/lib/i18n/messages";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { dateKey } from "@/lib/dates";
@@ -20,7 +22,12 @@ import { MeetingsToolbar, defaultFilters } from "./meetings-toolbar";
 import { AssistantPanel } from "@/components/assistant/assistant-panel";
 import { EditDialog } from "@/components/shared/edit-dialog";
 import { useWorkspace } from "@/providers/workspace";
-import type { Meeting } from "@/types";
+import { MembershipDialog } from "@/components/collections/membership-dialog";
+import { PersonDetail } from "@/components/collections/people";
+import { participation } from "@/lib/person-profile";
+import { CollectionDetail } from "@/components/collections/collection-detail";
+import { resolveScope } from "@/lib/chat-scope";
+import type { ConversationContext, Meeting } from "@/types";
 
 export function MeetingsPage({
   collectionId,
@@ -31,11 +38,13 @@ export function MeetingsPage({
   personId?: string;
   entityId?: string;
 }) {
+  const { t, locale } = useLocale();
   const params = useSearchParams();
   const router = useRouter();
   const selectedDate = params.get("date");
   const { ready, data, update, notify } = useWorkspace();
   const [filters, setFilters] = useState(defaultFilters);
+  const [adding,setAdding]=useState(false);
   const [create, setCreate] = useState<"new" | "import" | null>(null);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -44,8 +53,12 @@ export function MeetingsPage({
   }, []);
   const folder = data.collections.find((f) => f.id === collectionId);
   const smart = collectionId === "favorites";
+  const context: ConversationContext = {type:"collection",collectionIds:collectionId?[collectionId]:[],meetingIds:[]};
+  const memberIds = folder ? resolveScope(data,context,now).effectiveMeetingIds : [];
+  const records = new Map(data.meetings.map(m=>[m.id,m]));
+  const members = memberIds.map(id=>records.get(id)!);
   const heading = smart
-    ? "Favorites"
+    ? t("nav.favorites")
     : personId
       ? data.people.find((p) => p.id === personId)?.name
       : entityId
@@ -54,24 +67,22 @@ export function MeetingsPage({
   if (ready && collectionId && !folder && !smart)
     return (
       <Empty>
-        <EmptyTitle>Collection not found</EmptyTitle>
+        <EmptyTitle>{t("list.missing")}</EmptyTitle>
         <Button asChild variant="outline">
-          <Link href="/meetings">Back to Meetings</Link>
+          <Link href="/collections">{t("list.backCollections")}</Link>
         </Button>
       </Empty>
     );
+  const person=personId?data.people.find(p=>p.id===personId):undefined;
+  if (personId && !person) return ready?<Empty><EmptyTitle>{t("people.missing")}</EmptyTitle><Button variant="outline" asChild><Link href="/collections/people">{t("nav.people")}</Link></Button></Empty>:<Skeleton className="h-12"/>;
+  const personRecords=person?participation(data.meetings).get(person.id)??new Map<string,Meeting>():undefined;
+  const eligiblePeople = new Set(members.flatMap(m => m.participants));
+  const baseMeetings = folder ? members : personRecords ? [...personRecords.values()] : data.meetings;
   const scoped = (
-    params.get("scope") === "activity"
-      ? activityMeetings(data.meetings)
-      : data.meetings
+    params.get("scope") === "activity" ? activityMeetings(baseMeetings) : baseMeetings
   ).filter(
     (m) =>
-      (!collectionId ||
-        (smart
-          ? m.isFavorite
-          : data.memberships.some(
-              (x) => x.meetingId === m.id && x.collectionId === collectionId,
-            ))) &&
+      (!smart || m.isFavorite) &&
       (!personId || m.participants.includes(personId)) &&
       (!entityId || m.entityIds?.includes(entityId)) &&
       (!selectedDate || dateKey(new Date(m.start)) === selectedDate),
@@ -131,52 +142,14 @@ export function MeetingsPage({
     setFilters(defaultFilters);
     notify(
       create === "import"
-        ? "Sample meeting imported."
-        : "Demo meeting created.",
+        ? t("list.imported")
+        : t("list.created"),
     );
   }
-  return (
-    <>
-      {(collectionId || personId || entityId) && (
-        <Link
-          href="/collections"
-          className="mb-4 inline-block text-sm text-muted-foreground hover:underline"
-        >
-          Back to Collections
-        </Link>
-      )}
-      {selectedDate && (
-        <Button
-          variant="secondary"
-          size="compact"
-          className="mb-4"
-          onClick={() => router.push("/meetings")}
-        >
-          Activity on {selectedDate} · Clear date filter
-        </Button>
-      )}
-      {(collectionId || personId || entityId) && (
-        <p className="mb-3 text-sm text-muted-foreground">
-          {scoped.length} meetings
-        </p>
-      )}
-      <PageHeader
-        title={heading ?? "Meetings"}
-        actions={
-          <>
-            <Button variant="outline" onClick={() => setCreate("import")}>
-              <Upload />
-              Import
-            </Button>
-            <Button onClick={() => setCreate("new")}>
-              <Plus />
-              New Meeting
-            </Button>
-          </>
-        }
-      />
+  const meetingContent = <>
       <div className="mb-5 border-b pb-4">
         <MeetingsToolbar
+          participants={folder ? data.people.filter(p => eligiblePeople.has(p.id)) : data.people}
           collections={data.collections}
           value={filters}
           change={setFilters}
@@ -185,7 +158,7 @@ export function MeetingsPage({
       </div>
       {!ready ? (
         <div
-          aria-label="Loading meetings"
+          aria-label={t("list.loading")}
           aria-busy="true"
           className="space-y-4"
         >
@@ -210,23 +183,23 @@ export function MeetingsPage({
             </EmptyMedia>
             <EmptyTitle>
               {nothing && selectedDate
-                ? "No meetings on this date"
+                ? t("list.noDate")
                 : nothing
                   ? folder
-                    ? "This collection is empty"
-                    : "No meetings yet"
+                    ? t("list.emptyCollection")
+                    : t("list.empty")
                   : noSearch
-                    ? "No search results"
-                    : "No filter results"}
+                    ? t("list.noSearch")
+                    : t("list.noFilters")}
             </EmptyTitle>
             <EmptyDescription>
               {nothing && selectedDate
-                ? "Choose another date or clear the activity filter."
+                ? t("list.tryDate")
                 : nothing
-                  ? "Create or import a demo meeting to get started."
+                  ? t("list.tryCreate")
                   : noSearch
-                    ? "Try another meeting title or keyword."
-                    : "Try a different combination of filters."}
+                    ? t("list.trySearch")
+                    : t("list.tryFilter")}
             </EmptyDescription>
           </EmptyHeader>
           <Button
@@ -240,37 +213,72 @@ export function MeetingsPage({
             }
           >
             {selectedDate && nothing
-              ? "Clear date filter"
+              ? t("list.clearDate")
               : nothing
-                ? "Create meeting"
-                : "Reset search and filters"}
+                ? t("list.createAction")
+                : t("list.reset")}
           </Button>
         </Empty>
       )}
-      <AssistantPanel
-        context={
-          collectionId && !smart
-            ? {
-                type: "collection",
-                collectionIds: [collectionId],
-                meetingIds: [],
-              }
-            : undefined
+  </>;
+  return (
+    <>
+    <>{person && personRecords ? <PersonDetail person={person} records={personRecords}><div className="mb-3 flex flex-wrap gap-2"><Button variant="outline" onClick={()=>setCreate("import")}><Upload/>{t("list.import")}</Button><Button onClick={()=>setCreate("new")}><Plus/>{t("list.create")}</Button></div>{meetingContent}<AssistantPanel/></PersonDetail> : folder ? <CollectionDetail collection={folder} meetings={members} context={context}><div className="mb-3 flex flex-wrap gap-2"><Button id="add-meetings" onClick={()=>setAdding(true)}><Plus/>{t("membership.addMeetings")}</Button><Button variant="outline" onClick={()=>setCreate("import")}><Upload/>{t("list.import")}</Button><Button variant="outline" onClick={()=>setCreate("new")}><Plus/>{t("list.create")}</Button></div>{meetingContent}</CollectionDetail> : (<>
+      {(collectionId || personId || entityId) && (
+        <Link
+          href="/collections"
+          className="mb-4 inline-block text-sm text-muted-foreground hover:underline"
+        >
+          {t("list.backCollections")}
+        </Link>
+      )}
+      {selectedDate && (
+        <Button
+          variant="secondary"
+          size="compact"
+          className="mb-4"
+          onClick={() => router.push("/meetings")}
+        >
+          {t("list.activityDate", { date: selectedDate })}
+        </Button>
+      )}
+      {(collectionId || personId || entityId) && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          {meetingCount(locale, scoped.length)}
+        </p>
+      )}
+      <PageHeader
+        title={heading ?? t("nav.meetings")}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setCreate("import")}>
+              <Upload />
+              {t("list.import")}
+            </Button>
+            <Button onClick={() => setCreate("new")}>
+              <Plus />
+              {t("list.create")}
+            </Button>
+          </>
         }
       />
+      {meetingContent}
+      <AssistantPanel/>
+      </>)}</>
+      {adding && folder && <MembershipDialog kind="collection" id={folder.id} close={()=>setAdding(false)} returnFocus={()=>document.getElementById("add-meetings")?.focus()}/>}
       {create && (
         <EditDialog
           title={
-            create === "import" ? "Import a sample meeting" : "New meeting"
+            create === "import" ? t("list.importTitle") : t("list.newTitle")
           }
-          label="Meeting title"
+          label={t("list.title")}
           initial={create === "import" ? "Imported team check-in" : ""}
           description={
             create === "import"
-              ? "Simulate an import using a sample recording and prepared notes."
-              : "Create a local demo meeting with sample participants and notes."
+              ? t("list.importHint")
+              : t("list.createHint")
           }
-          action={create === "import" ? "Import sample" : "Create meeting"}
+          action={create === "import" ? t("list.importAction") : t("list.createAction")}
           onSave={add}
           close={() => setCreate(null)}
         />

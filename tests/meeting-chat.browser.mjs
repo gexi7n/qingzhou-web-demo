@@ -43,7 +43,7 @@ try {
   await panel.getByText("AI can make mistakes. Verify important information.", { exact: true }).waitFor();
   await panel.locator("header").getByText("Ask AI", { exact: true }).waitFor();
   const openInChats = panel.getByRole("link", { name: "Open in AI Chats", exact: true });
-  assert.equal(await openInChats.count(), 0);
+  assert.match(await openInChats.getAttribute("href"), /^\/chat\?new=meeting/);
   assert.equal(await panel.locator('[data-chat-context="ask"]').evaluate(el => el.offsetHeight), 24);
   assert.equal(await input.getAttribute("placeholder"), "Ask about this meeting...");
   assert.equal(await send.evaluate(el => el.offsetWidth), 32);
@@ -170,7 +170,7 @@ try {
   });
   assert(bottomGap >= 16);
   await button("Chat history", panel).click();
-  await page.getByRole("group", { name: "Ask AI" }).getByRole("menuitem", { name: "Show the follow-up actions" }).click();
+  await page.getByRole("group", { name: "Ask AI" }).getByRole("menuitem", { name: "Show the follow-up actions", exact:true }).click();
   assert.equal(await input.inputValue(), "Keep this draft across tasks");
   assert.equal(await button("Review changes", panel).count(), 0);
   await input.fill("");

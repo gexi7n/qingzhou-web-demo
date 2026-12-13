@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useId, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { Check, Sparkles } from "lucide-react";
 import { RadioGroup } from "radix-ui";
@@ -14,10 +15,10 @@ import { cn } from "@/lib/utils";
 type Consultant = (typeof consultants)[number];
 
 const directory = [
-  { title: "Strategy & Governance", ids: ["lisa", "wayne"] },
-  { title: "Communication & Execution", ids: ["tony", "peter"] },
-  { title: "Specialized Expertise", ids: ["lee", "yan"] },
-];
+  { title: "detail.strategyGovernance", ids: ["lisa", "wayne"] },
+  { title: "detail.communicationExecution", ids: ["tony", "peter"] },
+  { title: "detail.specializedExpertise", ids: ["lee", "yan"] },
+] as const;
 
 export function ConsultantOptionGroup(props: ComponentProps<typeof RadioGroup.Root>) {
   function moveSelection(event: KeyboardEvent<HTMLDivElement>) {
@@ -74,7 +75,7 @@ export function ConsultantOptionCard({ consultant }: { consultant: Consultant })
   );
 }
 
-function ConsultantDirectoryGroup({ title, ids }: { title: string; ids: string[] }) {
+function ConsultantDirectoryGroup({ title, ids }: { title: string; ids: readonly string[] }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="min-w-0 space-y-2">
@@ -100,6 +101,7 @@ export function ConsultantSelector({
   onGenerate: (consultantId: string) => boolean;
   narrow?: boolean;
 }) {
+  const { t } = useLocale();
   const [selected, setSelected] = useState("");
   const [error, setError] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -135,13 +137,13 @@ export function ConsultantSelector({
         }}
       >
         <DialogHeader className="border-b py-6 pr-12 pl-6 text-left">
-          <DialogTitle ref={title} tabIndex={-1}>Choose an AI consultant</DialogTitle>
-          <DialogDescription>Get deeper insights from a specialized perspective.</DialogDescription>
+          <DialogTitle ref={title} tabIndex={-1}>{t("detail.chooseAnAiConsultant")}</DialogTitle>
+          <DialogDescription>{t("detail.getDeeperInsightsFromASpecializedPerspective")}</DialogDescription>
         </DialogHeader>
 
-        <div role="region" aria-label="Consultant directory" className="@container min-h-0 min-w-0 overflow-y-auto px-6 py-4">
+        <div role="region" aria-label={t("detail.consultantDirectory")} className="@container min-h-0 min-w-0 overflow-y-auto px-6 py-4">
           <ConsultantOptionGroup
-            aria-label="AI consultant"
+            aria-label={t("detail.aiConsultantLabel")}
             value={selected}
             onValueChange={(value) => {
               setSelected(value);
@@ -149,7 +151,7 @@ export function ConsultantSelector({
             }}
             className="min-w-0 space-y-6"
           >
-            {directory.map((group) => <ConsultantDirectoryGroup key={group.title} {...group} />)}
+            {directory.map((group) => <ConsultantDirectoryGroup key={group.title} {...group} title={t(group.title)} />)}
           </ConsultantOptionGroup>
         </div>
 
@@ -158,17 +160,17 @@ export function ConsultantSelector({
             <div role="status">
               {consultant ? (
                 <>
-                  <p className="font-medium text-foreground">{consultant.name} selected</p>
+                  <p className="font-medium text-foreground">{consultant.name} {t("detail.selected")}</p>
                   <p>{consultant.role}</p>
                 </>
-              ) : <p>Select a consultant to continue</p>}
+              ) : <p>{t("detail.selectAConsultantToContinue")}</p>}
             </div>
-            {error && <p role="alert" className="mt-1 text-destructive">Could not start the report. Try again.</p>}
+            {error && <p role="alert" className="mt-1 text-destructive">{t("detail.couldNotStartTheReportTryAgain")}</p>}
           </div>
           <div className="ml-auto flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="ghost" size="compact" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="ghost" size="compact" onClick={onClose}>{t("common.cancel")}</Button>
             <Button type="button" size="compact" disabled={!consultant} onClick={submit}>
-              <Sparkles aria-hidden className="size-4" /> Generate report
+              <Sparkles aria-hidden className="size-4" /> {t("detail.generateReport")}
             </Button>
           </div>
         </DialogFooter>

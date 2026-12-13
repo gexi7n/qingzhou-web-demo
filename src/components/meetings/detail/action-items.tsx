@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/providers/locale";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { Progress } from "radix-ui";
@@ -23,9 +24,9 @@ import { ActionItemEditor, startActionItemDraft, type ActionItemDraft, type Acti
 import type { ActionItem } from "@/types/meeting-detail";
 
 const filters = [
-  { value: "all", label: "All" },
-  { value: "open", label: "Open" },
-  { value: "completed", label: "Completed" },
+  { value: "all", label: "detail.all" },
+  { value: "open", label: "detail.open" },
+  { value: "completed", label: "status.completed" },
 ] as const;
 
 function subscribeToLocalDate(notify: () => void) {
@@ -74,6 +75,7 @@ export function ActionItems({
   onChange: (item: ActionItem) => void;
   onSource: (segmentId: string, origin: ActionSourceOrigin) => void;
 }) {
+  const { t } = useLocale();
   const [filter, setFilter] = useState<ActionItemsView["filter"]>(initialView?.filter ?? "all");
   const [disclosure, setDisclosure] = useState<{ target: typeof targetItemId; open: boolean } | undefined>(
     () => initialView && { target: targetItemId, open: initialView.expanded },
@@ -89,7 +91,7 @@ export function ActionItems({
   const completed = items.filter((item) => item.completed);
   const counts = { all: items.length, open: openItems.length, completed: completed.length };
   const percent = counts.all ? Math.round(counts.completed / counts.all * 100) : 0;
-  const statusLabel = `${counts.completed} of ${counts.all} completed`;
+  const statusLabel = t("detail.completedCount", { done: counts.completed, total: counts.all });
   // Deep links from Insights still need a mounted target inside the collapsed group.
   const expanded = disclosure && disclosure.target === targetItemId
     ? disclosure.open
@@ -166,7 +168,7 @@ export function ActionItems({
             <SourceCitation
               key={id}
               source={source}
-              label={"Source for " + item.title}
+              label={t("detail.sourceFor", { title: item.title })}
               onNavigate={() => onSource(id, {
                 type: "action-items",
                 itemId: item.id,
@@ -186,12 +188,12 @@ export function ActionItems({
     );
   }
 
-  const emptyMessage = !items.length ? "No action items yet."
-    : filter === "completed" ? "No completed action items yet."
-    : "All action items completed.";
+  const emptyMessage = !items.length ? t("detail.noActionItemsYet")
+    : filter === "completed" ? t("detail.noCompletedActionItemsYet")
+    : t("detail.allActionItemsCompleted");
 
   return (
-    <section ref={section} aria-label="Meeting action items" className="min-w-0 space-y-4">
+    <section ref={section} aria-label={t("detail.meetingActionItems")} className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="w-[180px] max-w-full space-y-1.5 text-xs text-muted-foreground">
           <div className="flex justify-between gap-2">
@@ -200,14 +202,14 @@ export function ActionItems({
           </div>
           <Progress.Root
             value={percent}
-            aria-label="Action item completion"
+            aria-label={t("detail.actionItemCompletion")}
             getValueLabel={() => statusLabel}
             className="h-1 overflow-hidden rounded-full bg-border"
           >
             <Progress.Indicator className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
           </Progress.Root>
         </div>
-        <div role="group" aria-label="Filter action items" className="flex flex-wrap gap-1">
+        <div role="group" aria-label={t("detail.filterActionItems")} className="flex flex-wrap gap-1">
           {filters.map(({ value, label }) => (
             <Button
               key={value}
@@ -221,12 +223,12 @@ export function ActionItems({
                 filter === value ? "bg-muted text-foreground" : "text-muted-foreground",
               )}
             >
-              {label} <span className="tabular-nums text-muted-foreground">{counts[value]}</span>
+              {t(label)} <span className="tabular-nums text-muted-foreground">{counts[value]}</span>
             </Button>
           ))}
         </div>
         <Button type="button" data-add-task size="compact" className="ml-auto" onClick={() => openEditor()} disabled={!!editor}>
-          <Plus /> Add action item
+          <Plus /> {t("detail.addActionItem")}
         </Button>
       </div>
       {editor?.id === null && editorView}
@@ -249,7 +251,7 @@ export function ActionItems({
             className="px-2 text-muted-foreground has-[>svg]:px-2"
           >
             <ChevronDown aria-hidden className={cn("size-4", !expanded && "-rotate-90")} />
-            Completed <span className="tabular-nums">{counts.completed}</span>
+            {t("status.completed")} <span className="tabular-nums">{counts.completed}</span>
           </Button>
           {expanded && <div className="space-y-2">{completed.map(renderItem)}</div>}
         </div>
@@ -264,14 +266,14 @@ export function ActionItems({
               ?.focus({ preventScroll: true });
           }}>
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete action item?</AlertDialogTitle>
+              <AlertDialogTitle>{t("detail.deleteActionItemLabel")}</AlertDialogTitle>
               <AlertDialogDescription>
-                This action item will be permanently deleted. This action cannot be undone.
+                {t("detail.thisActionItemWillBePermanentlyDeleted")}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <p className="break-words text-sm font-medium">{toDelete.title}</p>
             <AlertDialogFooter>
-              <AlertDialogCancel size="compact">Cancel</AlertDialogCancel>
+              <AlertDialogCancel size="compact">{t("common.cancel")}</AlertDialogCancel>
               <AlertDialogAction
                 size="compact"
                 variant="destructive"
@@ -280,7 +282,7 @@ export function ActionItems({
                   setDeleteId(null);
                 }}
               >
-                Delete action item
+                {t("detail.deleteActionItem")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

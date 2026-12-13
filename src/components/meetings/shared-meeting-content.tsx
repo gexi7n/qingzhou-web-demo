@@ -1,5 +1,8 @@
 "use client";
 
+import { shareSectionLabel } from "./detail/share-selectors";
+import { useLocale } from "@/providers/locale";
+
 import { useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, Link2Off } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,12 +24,13 @@ import { dateKey } from "@/lib/dates";
 import { sharedMeetingViews, type SharedMeetingSnapshot } from "@/lib/shared-meeting";
 
 export function SharedMeetingUnavailable() {
+  const { t } = useLocale();
   return (
     <Empty>
       <EmptyMedia variant="icon"><Link2Off aria-hidden /></EmptyMedia>
       <EmptyHeader>
-        <EmptyTitle role="heading" aria-level={1}>This meeting is no longer available</EmptyTitle>
-        <EmptyDescription>The link may have been disabled, or the shared content is no longer accessible.</EmptyDescription>
+        <EmptyTitle role="heading" aria-level={1}>{t("share.thisMeetingIsNoLongerAvailable")}</EmptyTitle>
+        <EmptyDescription>{t("share.theLinkMayHaveBeenDisabledOr")}</EmptyDescription>
       </EmptyHeader>
     </Empty>
   );
@@ -52,6 +56,7 @@ function SharedDocument({ markdown, renderSource }: {
 }
 
 export function SharedMeetingContent({ meeting }: { meeting: SharedMeetingSnapshot }) {
+  const { t } = useLocale();
   const prefix = useId();
   const views = sharedMeetingViews(meeting);
   const [selected, setSelected] = useState<ReadingView>();
@@ -84,7 +89,7 @@ export function SharedMeetingContent({ meeting }: { meeting: SharedMeetingSnapsh
     const target = prefix + "-segment-" + segmentId;
     return (
       <span id={anchor}>
-        <SourceCitation source={segment} label="View transcript source" previewOnTouch
+        <SourceCitation source={segment} label={t("share.viewTranscriptSource")} previewOnTouch
           onNavigate={() => {
             setFocusId(target);
             setVisit({ origin, anchor, target });
@@ -102,17 +107,17 @@ export function SharedMeetingContent({ meeting }: { meeting: SharedMeetingSnapsh
         if (activeReport) {
           const heading = prefix + "-report-heading";
           return (
-            <article aria-label="Consultant report detail" className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
+            <article aria-label={t("detail.consultantReportDetail")} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
               <Button size="compact" variant="secondary" className={citationActionClass} onClick={() => {
                 setFocusId(prefix + "-report-" + activeReport.id);
                 setReportId(undefined);
-              }}><ArrowLeft aria-hidden /> Back to insights</Button>
+              }}><ArrowLeft aria-hidden /> {t("detail.backToInsights")}</Button>
               <header className="space-y-3">
                 <div className="flex items-center gap-3">
                   <ConsultantAvatar consultantId={activeReport.consultantId} size={48} />
                   <div>
-                    <p className="text-sm font-semibold">{activeReport.consultantName ?? "AI Consultant"}</p>
-                    {activeReport.consultantRole && <p className="text-xs text-muted-foreground">{activeReport.consultantRole} · AI Consultant</p>}
+                    <p className="text-sm font-semibold">{activeReport.consultantName ?? t("consultant.role")}</p>
+                    {activeReport.consultantRole && <p className="text-xs text-muted-foreground">{activeReport.consultantRole} {t("detail.aiConsultant")}</p>}
                   </div>
                 </div>
                 <h2 id={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight">{activeReport.title}</h2>
@@ -123,17 +128,17 @@ export function SharedMeetingContent({ meeting }: { meeting: SharedMeetingSnapsh
         }
         return (
           <div className="space-y-6">
-            {meeting.health && <section aria-label="Meeting Health" className="space-y-3">
-              <h2 className="text-lg font-semibold">Meeting Health</h2>
+            {meeting.health && <section aria-label={t("meeting.health")} className="space-y-3">
+              <h2 className="text-lg font-semibold">{t("meeting.health")}</h2>
               <MeetingHealthOverview health={meeting.health} metricAnalysis={meeting.healthAnalysis} />
             </section>}
-            {!!meeting.reports?.length && <section aria-label="Consultant Reports" className="space-y-3">
-              <h2 className="text-lg font-semibold">Consultant Reports</h2>
+            {!!meeting.reports?.length && <section aria-label={t("consultant.reports")} className="space-y-3">
+              <h2 className="text-lg font-semibold">{t("consultant.reports")}</h2>
               {meeting.reports.map(report => {
                 return <div key={report.id} id={prefix + "-report-" + report.id}>
                   <ConsultantReportRow report={report} title={report.title}
-                    consultantLabel={report.consultantRole ? report.consultantName + " · " + report.consultantRole : "AI Consultant"}
-                    consultantName={report.consultantName ?? "AI Consultant"} status="ready" contentId={prefix + "-report-heading"}
+                    consultantLabel={report.consultantRole ? report.consultantName + " · " + report.consultantRole : t("consultant.role")}
+                    consultantName={report.consultantName ?? t("consultant.role")} status="ready" contentId={prefix + "-report-heading"}
                     onToggle={() => {
                       setFocusId(prefix + "-report-heading");
                       setReportId(report.id);
@@ -144,7 +149,7 @@ export function SharedMeetingContent({ meeting }: { meeting: SharedMeetingSnapsh
           </div>
         );
       case "actions":
-        return <section aria-label="Action Items" className="space-y-2">
+        return <section aria-label={t("meeting.actionItems")} className="space-y-2">
           {meeting.actions?.map(item => (
             <div key={item.id}>
               <ActionItemRow item={item} assignee={item.assignee} today={today}
@@ -156,7 +161,7 @@ export function SharedMeetingContent({ meeting }: { meeting: SharedMeetingSnapsh
           ))}
         </section>;
       case "transcript":
-        return <section aria-label="Transcript" className="space-y-2 [&_article[id]]:scroll-mt-14">
+        return <section aria-label={t("meeting.transcript")} className="space-y-2 [&_article[id]]:scroll-mt-14">
           {visit && <div className="sticky top-0 z-10 bg-background py-1">
             <SourceReturnButton origin={visit.origin === "summary" ? "summary" : visit.origin === "actions" ? "action-items" : "consultant-report"}
             onClick={() => {
@@ -177,7 +182,7 @@ export function SharedMeetingContent({ meeting }: { meeting: SharedMeetingSnapsh
   }
 
   return <TooltipProvider>
-    {views.length === 1 ? render(view) : <RadixTabs label="Shared meeting content" views={views.map(item => ({ ...item }))}
+    {views.length === 1 ? render(view) : <RadixTabs label={t("share.sharedMeetingContent")} views={views.map(item => ({ ...item, label: shareSectionLabel(item, t) }))}
       value={view} change={next => { setVisit(undefined); setFocusId(undefined); setSelected(next as ReadingView); }} render={render} />}
   </TooltipProvider>;
 }

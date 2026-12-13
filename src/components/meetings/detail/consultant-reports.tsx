@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Plus, Sparkles } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ export function ReportManagementDialog({
   onRestoreFocus: () => void;
   close: () => void;
 }) {
+  const { t } = useLocale();
   const [draft, setDraft] = useState(title);
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
@@ -45,7 +47,7 @@ export function ReportManagementDialog({
       close();
     } catch {
       submitting.current = false;
-      setError(action === "rename" ? "Could not save the report title. Try again." : "Could not delete the report. Try again.");
+      setError(action === "rename" ? t("detail.couldNotSaveTheReportTitleTry") : t("detail.couldNotDeleteTheReportTryAgain"));
     }
   }
 
@@ -60,18 +62,18 @@ export function ReportManagementDialog({
       <AlertDialog open onOpenChange={open => { if (!open) close(); }}>
         <AlertDialogContent onCloseAutoFocus={restoreFocus}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete report?</AlertDialogTitle>
-            <AlertDialogDescription>This report will be permanently deleted. This action cannot be undone.</AlertDialogDescription>
+            <AlertDialogTitle>{t("detail.deleteReportLabel")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("consultant.confirmDelete")}</AlertDialogDescription>
           </AlertDialogHeader>
           <p className="text-sm font-medium [overflow-wrap:anywhere]">{title}</p>
           {errorMessage}
           <AlertDialogFooter>
-            <AlertDialogCancel size="compact">Cancel</AlertDialogCancel>
+            <AlertDialogCancel size="compact">{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" size="compact" onClick={event => {
               event.preventDefault();
               commit();
             }}>
-              Delete report
+              {t("detail.deleteReport")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -86,15 +88,15 @@ export function ReportManagementDialog({
         input.current?.focus();
       }}>
         <DialogHeader>
-          <DialogTitle>Rename report</DialogTitle>
-          <DialogDescription>Change the title shown in Consultant Reports.</DialogDescription>
+          <DialogTitle>{t("detail.renameReport")}</DialogTitle>
+          <DialogDescription>{t("detail.changeTheTitleShownInConsultantReports")}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={event => {
           event.preventDefault();
           if (canSave) commit();
         }}>
           <label className="grid gap-2 text-sm font-medium">
-            Report title
+            {t("detail.reportTitle")}
             <Input ref={input} value={draft} onChange={event => {
               setDraft(event.target.value);
               setError(undefined);
@@ -102,8 +104,8 @@ export function ReportManagementDialog({
           </label>
           {errorMessage}
           <DialogFooter>
-            <Button type="button" variant="outline" size="compact" onClick={close}>Cancel</Button>
-            <Button type="submit" size="compact" disabled={!canSave}>Save changes</Button>
+            <Button type="button" variant="outline" size="compact" onClick={close}>{t("common.cancel")}</Button>
+            <Button type="submit" size="compact" disabled={!canSave}>{t("list.save")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -132,6 +134,7 @@ export function ConsultantReports({
   onDelete: (id: string) => void;
   renderReport?: (report: ConsultantReport) => ReactNode;
 }) {
+  const { t } = useLocale();
   const headingId = useId();
   const listId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -155,16 +158,16 @@ export function ConsultantReports({
     <section aria-labelledby={headingId} className="min-w-0 space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <h2 ref={heading} id={headingId} tabIndex={-1} data-report-list-heading className="text-lg font-semibold">Consultant Reports</h2>
+          <h2 ref={heading} id={headingId} tabIndex={-1} data-report-list-heading className="text-lg font-semibold">{t("consultant.reports")}</h2>
           {count > 0 && (
             <span className="relative text-xs text-muted-foreground tabular-nums">
-              {count}<span className="sr-only"> {count === 1 ? "report" : "reports"}</span>
+              {count}<span className="sr-only"> {t(count === 1 ? "detail.reportOne" : "detail.reportOther")}</span>
             </span>
           )}
         </div>
         {count > 0 && (
           <Button ref={newReportTrigger} size="compact" onClick={event => openSelector(event.currentTarget)}>
-            <Plus className="size-4" aria-hidden /> New report
+            <Plus className="size-4" aria-hidden /> {t("detail.newReport")}
           </Button>
         )}
       </header>
@@ -180,11 +183,11 @@ export function ConsultantReports({
                 <ConsultantReportRow
                   report={report}
                   title={consultantReportTitle(report, consultant?.role)}
-                  consultantLabel={consultant ? consultant.name + " · " + consultant.role : "AI Consultant"}
+                  consultantLabel={consultant ? consultant.name + " · " + consultant.role : t("consultant.role")}
                   expanded={onViewReport ? undefined : expanded}
                   status={status}
                   onRetry={onRetry && (() => onRetry(report.id))}
-                  consultantName={consultant?.name ?? "AI Consultant"}
+                  consultantName={consultant?.name ?? t("consultant.role")}
                   contentId={contentId}
                   onToggle={(trigger) => onViewReport ? onViewReport(report.id, trigger) : onOpenReport?.(expanded ? undefined : report.id)}
                   onManage={(action, trigger) => setManagement({ action, id: report.id, trigger })}
@@ -202,10 +205,10 @@ export function ConsultantReports({
         <Empty className="gap-3 bg-muted px-4 py-6 md:p-6">
           <EmptyHeader>
             <EmptyMedia className="mb-0"><Sparkles aria-hidden className="size-5 text-muted-foreground" /></EmptyMedia>
-            <EmptyTitle role="heading" aria-level={3}>Get a fresh perspective</EmptyTitle>
-            <EmptyDescription>Explore deeper insights with specialized AI consultants.</EmptyDescription>
+            <EmptyTitle role="heading" aria-level={3}>{t("detail.getAFreshPerspective")}</EmptyTitle>
+            <EmptyDescription>{t("detail.exploreDeeperInsightsWithSpecializedAiConsultants")}</EmptyDescription>
           </EmptyHeader>
-          <Button ref={newReportTrigger} onClick={event => openSelector(event.currentTarget)}>Choose a consultant</Button>
+          <Button ref={newReportTrigger} onClick={event => openSelector(event.currentTarget)}>{t("detail.chooseAConsultant")}</Button>
         </Empty>
       )}
       {management && managed && (

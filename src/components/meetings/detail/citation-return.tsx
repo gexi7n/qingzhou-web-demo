@@ -1,3 +1,4 @@
+import { useLocale } from "@/providers/locale";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -5,13 +6,14 @@ export const citationActionClass =
   "bg-muted text-foreground shadow-none has-[>svg]:px-3 hover:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_6%)] active:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_10%)]";
 
 const returnLabels = {
-  summary: "Back to summary",
-  "action-items": "Back to action items",
-  "consultant-report": "Back to report",
-};
+  summary: "detail.backToSummary",
+  "action-items": "detail.backToActionItems",
+  "consultant-report": "detail.backToReport",
+} as const;
 export type SourceOriginType = keyof typeof returnLabels;
 
 export function SourceReturnButton({ origin, onClick }: { origin: SourceOriginType; onClick: () => void }) {
+  const { t } = useLocale();
   return (
     <Button
       type="button"
@@ -21,7 +23,7 @@ export function SourceReturnButton({ origin, onClick }: { origin: SourceOriginTy
       onClick={onClick}
     >
       <ArrowLeft aria-hidden className="size-4" />
-      {returnLabels[origin]}
+      {t(returnLabels[origin])}
     </Button>
   );
 }

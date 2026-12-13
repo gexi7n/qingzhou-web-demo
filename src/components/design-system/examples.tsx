@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
+
 import {
   Copy,
   Ellipsis,
@@ -68,6 +70,7 @@ export function ActionItemsExample() {
 }
 
 function ActionItemsDemo({ today }: { today: string }) {
+  const { t } = useLocale();
   const [editor, setEditor] = useState<ActionItemDraft | null>(null);
   const [excerpt, setExcerpt] = useState<TranscriptSegment | null>(null);
   const [restoredView, setRestoredView] = useState<ActionItemsView>();
@@ -138,7 +141,7 @@ function ActionItemsDemo({ today }: { today: string }) {
         )}
       </div>
       <DiscardChangesDialog
-        description="Your changes to this action item will not be saved."
+        description={t("detail.yourChangesToThisActionItemWill")}
         open={navigation.confirming}
         cancel={navigation.cancel}
         discard={navigation.discard}
@@ -184,6 +187,7 @@ function exampleReference(reference: DocumentReference) {
 }
 
 export function SummaryDocumentExample() {
+  const { t } = useLocale();
   const [markdown, setMarkdown] = useState(documentSample);
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -213,7 +217,7 @@ export function SummaryDocumentExample() {
       ) : (
         <div className="space-y-6">
           <div className="flex justify-end">
-            <IconActionButton label="Edit summary example" onClick={() => setEditing(true)}>
+            <IconActionButton label={t("gallery.editSummaryExample")} onClick={() => setEditing(true)}>
               <Pencil />
             </IconActionButton>
           </div>
@@ -224,7 +228,7 @@ export function SummaryDocumentExample() {
         </div>
       )}
       <DiscardChangesDialog
-        description="Your changes to the summary will not be saved."
+        description={t("detail.yourChangesToTheSummaryWillNot")}
         open={navigation.confirming}
         cancel={navigation.cancel}
         discard={navigation.discard}
@@ -276,6 +280,7 @@ const previewSegments: TranscriptSegment[] = [
 ];
 
 export function SourceCitationExample() {
+  const { t } = useLocale();
   const [selected, setSelected] = useState(editingSegments[1].id);
   const [excerpt, setExcerpt] = useState<TranscriptSegment | null>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -323,7 +328,7 @@ export function SourceCitationExample() {
               />
             </span>
           ))}
-          <SourceCitation label="Missing transcript segment" onNavigate={() => {}} />
+          <SourceCitation label={t("gallery.missingTranscriptSegment")} onNavigate={() => {}} />
         </p>
       )}
     </div>
@@ -331,6 +336,7 @@ export function SourceCitationExample() {
 }
 
 export function TranscriptEditingExample() {
+  const { t } = useLocale();
   const [narrow, setNarrow] = useState(false);
   const [segments, setSegments] = useState(editingSegments);
   const [draft, setDraft] = useState<TranscriptDraft | null>(null);
@@ -342,15 +348,14 @@ export function TranscriptEditingExample() {
   return (
     <div className={narrow ? "max-w-sm space-y-3" : "space-y-3"}>
       <Button type="button" variant="outline" size="compact" aria-pressed={narrow} onClick={() => setNarrow(!narrow)}>
-        Narrow layout
+        {t("gallery.narrowLayout")}
       </Button>
       <p className="text-sm text-muted-foreground">
-        Choose Edit transcript, change a segment, then try Cancel or Save changes.
-        This example stores its edits locally in the gallery.
+        {t("gallery.chooseEditTranscriptChangeASegmentThen")}
       </p>
       <Transcript
         segments={segments}
-        speakerName={(id) => people.find((person) => person.id === id)?.name ?? "Unknown speaker"}
+        speakerName={(id) => people.find((person) => person.id === id)?.name ?? t("detail.unknownSpeaker")}
         speakerAppearance={(id) => people.find((person) => person.id === id)}
         duration={45}
         position={position}
@@ -368,7 +373,7 @@ export function TranscriptEditingExample() {
           setSegments((previous) => previous.map((line) =>
             changes[line.id] === undefined ? line : { ...line, text: changes[line.id] },
           ));
-          setNotice(regenerate ? "Example transcript saved. Regeneration simulated." : "Example transcript saved.");
+          setNotice(regenerate ? t("gallery.exampleTranscriptSavedRegenerationSimulated") : t("gallery.exampleTranscriptSaved"));
           return true;
         }}
       />
@@ -426,28 +431,29 @@ function SegmentExample({
 }
 
 export function TranscriptSegmentExamples() {
+  const { t } = useLocale();
   return (
     <div className="space-y-4 rounded-lg border p-2 sm:p-4">
       <SegmentExample
-        title="Default segment"
+        title={t("gallery.defaultSegment")}
         speaker={people[0]}
         initial="idle"
         timestamp="0:00"
       />
       <SegmentExample
-        title="Playing segment"
+        title={t("gallery.playingSegment")}
         speaker={people[1]}
         initial="playing"
         timestamp="0:30"
       />
       <SegmentExample
-        title="Paused segment"
+        title={t("gallery.pausedSegment")}
         speaker={people[2]}
         initial="positioned"
         timestamp="1:00"
       />
       <SegmentExample
-        title="Unknown speaker"
+        title={t("detail.unknownSpeaker")}
         speaker={{ name: "Speaker 1" }}
         initial="idle"
         timestamp="1:30"
@@ -456,25 +462,25 @@ export function TranscriptSegmentExamples() {
   );
 }
 
-const variants: {
-  label: string;
-  variant: ComponentProps<typeof Button>["variant"];
-  softTone?: "lime" | "amber";
-}[] = [
-  { label: "Primary", variant: "default" },
-  { label: "Secondary", variant: "secondary" },
-  { label: "Outline", variant: "outline" },
-  { label: "Ghost", variant: "ghost" },
-  { label: "Soft Lime", variant: "soft", softTone: "lime" },
-  { label: "Soft Amber", variant: "soft", softTone: "amber" },
-  { label: "Destructive", variant: "destructive" },
-];
-
 export function ButtonExamples() {
+  const { t } = useLocale();
+  const variants: {
+    label: string;
+    variant: ComponentProps<typeof Button>["variant"];
+    softTone?: "lime" | "amber";
+  }[] = [
+    { label: t("gallery.primary"), variant: "default" },
+    { label: t("gallery.secondary"), variant: "secondary" },
+    { label: t("gallery.outline"), variant: "outline" },
+    { label: t("gallery.ghost"), variant: "ghost" },
+    { label: t("gallery.softLime"), variant: "soft", softTone: "lime" },
+    { label: t("gallery.softAmber"), variant: "soft", softTone: "amber" },
+    { label: t("gallery.destructive"), variant: "destructive" },
+  ];
   return (
     <div className="space-y-4 rounded-lg border p-4 sm:p-5">
       <p className="text-sm text-muted-foreground">
-        Hover with the pointer or press Tab to try the focus rings.
+        {t("gallery.hoverWithThePointerOrPressTab")}
       </p>
       <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
         {variants.map(({ label, ...props }) => (
@@ -484,11 +490,11 @@ export function ButtonExamples() {
             </Button>
             <Button
               type="button"
-              aria-label={label + " disabled"}
+              aria-label={t("gallery.disabledButton", { label })}
               disabled
               {...props}
             >
-              Disabled
+              {t("gallery.disabled")}
             </Button>
           </li>
         ))}
@@ -496,27 +502,22 @@ export function ButtonExamples() {
       <div className="flex flex-wrap items-center gap-4 border-t pt-4">
         <Button type="button" variant="outline">
           <Plus />
-          Standard
+          {t("gallery.standard")}
         </Button>
         <Button type="button" size="compact" variant="outline">
           <Plus />
-          Compact
+          {t("gallery.compact")}
         </Button>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <IconActionButton label="Icon-only example">
+          <IconActionButton label={t("gallery.iconOnlyExample")}>
             <Plus />
           </IconActionButton>
-          <span>Icon-only</span>
+          <span>{t("gallery.iconOnly")}</span>
         </div>
       </div>
     </div>
   );
 }
-
-const documentActions = [
-  { label: "Edit", icon: Pencil },
-  { label: "Copy", icon: Copy },
-];
 
 export function DemoDocumentActions({
   onSelect,
@@ -525,8 +526,13 @@ export function DemoDocumentActions({
   onSelect: (label: string) => void;
   includeShare?: boolean;
 }) {
+  const { t } = useLocale();
+  const documentActions = [
+    { label: t("detail.edit"), icon: Pencil },
+    { label: t("detail.copy"), icon: Copy },
+  ];
   const actions: { label: string; icon: LucideIcon }[] = includeShare
-    ? [...documentActions, { label: "Share", icon: Share2 }]
+    ? [...documentActions, { label: t("list.share"), icon: Share2 }]
     : documentActions;
 
   return (
@@ -542,16 +548,16 @@ export function DemoDocumentActions({
       ))}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconActionButton label="More actions">
+          <IconActionButton label={t("list.more")}>
             <Ellipsis />
           </IconActionButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => onSelect("Regenerate summary")}>
-            Regenerate summary
+          <DropdownMenuItem onSelect={() => onSelect(t("detail.regenerateSummary"))}>
+            {t("detail.regenerateSummary")}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onSelect("Export summary")}>
-            Export summary
+          <DropdownMenuItem onSelect={() => onSelect(t("detail.exportSummary"))}>
+            {t("detail.exportSummary")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -560,33 +566,35 @@ export function DemoDocumentActions({
 }
 
 export function IconActionExamples() {
+  const { t } = useLocale();
   const [action, setAction] = useState("");
   return (
     <div className="space-y-3 rounded-lg border p-4 sm:p-5">
       <DemoDocumentActions includeShare onSelect={setAction} />
       <p role="status" className="text-sm text-muted-foreground">
-        {action ? action + " selected in the preview." : ""}
+        {action ? t("gallery.actionSelected", { action }) : ""}
       </p>
     </div>
   );
 }
 
 const avatarExamples = [
-  ["Single avatar", 1],
-  ["Multiple avatars", 3],
-  ["Overflow indicator", 5],
-  ["Participant count", 4],
+  ["gallery.singleAvatar", 1],
+  ["gallery.multipleAvatars", 3],
+  ["gallery.overflowIndicator", 5],
+  ["gallery.participantCount", 4],
 ] as const;
 
 export function AvatarExamples() {
+  const { t } = useLocale();
   return (
     <dl className="grid grid-cols-2 gap-3 rounded-lg border p-4 sm:p-5">
       {avatarExamples.map(([label, count]) => (
         <div key={label} className="space-y-2">
-          <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+          <dt className="text-xs font-medium text-muted-foreground">{t(label)}</dt>
           <dd className="flex min-h-6 flex-wrap items-center gap-2 text-xs">
             <ParticipantAvatarGroup participants={people.slice(0, count)} />
-            {label === "Participant count" && <span>{count} participants</span>}
+            {label === "gallery.participantCount" && <span>{count} {t("gallery.participants")}</span>}
           </dd>
         </div>
       ))}
@@ -604,37 +612,37 @@ export function BadgeExamples() {
   );
 }
 
-const views = [
-  {
-    id: "summary",
-    label: "Summary",
-    text: "Review decisions and open questions.",
-  },
-  {
-    id: "insights",
-    label: "Insights",
-    text: "Review meeting health and analysis.",
-  },
-  {
-    id: "actions",
-    label: "Action Items",
-    text: "Review owners and follow-ups.",
-  },
-  {
-    id: "transcript",
-    label: "Transcript",
-    text: "Find the source behind a decision.",
-  },
-];
-
 export function TabExample() {
+  const { t } = useLocale();
+  const views = [
+    {
+      id: "summary",
+      label: t("meeting.summary"),
+      text: t("gallery.reviewDecisionsAndOpenQuestions"),
+    },
+    {
+      id: "insights",
+      label: t("meeting.insights"),
+      text: t("gallery.reviewMeetingHealthAndAnalysis"),
+    },
+    {
+      id: "actions",
+      label: t("meeting.actionItems"),
+      text: t("gallery.reviewOwnersAndFollowUps"),
+    },
+    {
+      id: "transcript",
+      label: t("meeting.transcript"),
+      text: t("gallery.findTheSourceBehindADecision"),
+    },
+  ];
   const [tab, setTab] = useState("summary");
   return (
     <div className="min-w-0 rounded-lg border p-4 sm:p-5">
       <RadixTabs
         value={tab}
         change={setTab}
-        label="Meeting detail tab example"
+        label={t("gallery.meetingDetailTabExample")}
         views={views}
         render={(id) => (
           <p className="text-sm text-muted-foreground">
@@ -643,7 +651,7 @@ export function TabExample() {
         )}
       />
       <p className="mt-4 text-xs text-muted-foreground">
-        Use the arrow keys to focus a tab, then Enter or Space to select it. The dotted label underline marks keyboard focus.
+        {t("gallery.useTheArrowKeysToFocusA")}
       </p>
     </div>
   );
@@ -721,6 +729,7 @@ const galleryReports: ConsultantReport[] = [
 ];
 
 export function ConsultantReportDetailExample() {
+  const { t } = useLocale();
   const [narrow, setNarrow] = useState(false);
   const [open, setOpen] = useState(true);
   const [customTitle, setCustomTitle] = useState("");
@@ -747,7 +756,7 @@ export function ConsultantReportDetailExample() {
     <div className="space-y-4">
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={narrow} onChange={event => setNarrow(event.target.checked)} />
-        Narrow preview
+        {t("gallery.narrowPreview")}
       </label>
       <div ref={container} className={narrow ? "max-w-[320px]" : "w-full"}>
         {excerpt ? (
@@ -780,7 +789,7 @@ export function ConsultantReportDetailExample() {
           }}
           onAction={() => {}}
           notify={setFeedback}
-        /> : <Button size="compact" variant="outline" onClick={() => setOpen(true)}>Open sample report</Button>}
+        /> : <Button size="compact" variant="outline" onClick={() => setOpen(true)}>{t("gallery.openSampleReport")}</Button>}
       </div>
       <p role="status" className="text-sm text-muted-foreground">{feedback}</p>
     </div>
@@ -815,6 +824,7 @@ const generationPreviews: ConsultantReport[] = [
 ];
 
 export function ConsultantReportGenerationExample() {
+  const { t } = useLocale();
   const [reports, setReports] = useState(generationPreviews);
   const [openReport, setOpenReport] = useState<string>();
   const [fail, setFail] = useState(false);
@@ -832,13 +842,13 @@ export function ConsultantReportGenerationExample() {
   }
   function run(report: ConsultantReport) {
     runGalleryReport(report, setReports, (outcome) => setFeedback(
-      outcome.status === "ready" ? "Consultant report is ready" : "Couldn't generate consultant report",
+      outcome.status === "ready" ? t("detail.consultantReportIsReady") : t("detail.couldnTGenerateConsultantReport"),
     ), fail);
   }
   return (
     <div className="space-y-4">
       <label className="flex flex-wrap items-center gap-2 text-sm">
-        Sample report count
+        {t("gallery.sampleReportCount")}
         <select className="h-8 rounded-md border bg-background px-2" value={sampleCount}
           onChange={(event) => selectSampleCount(Number(event.target.value))}>
           {[0, 1, 2, 3, 4, 10, 20].map(count => <option key={count} value={count}>{count}</option>)}
@@ -846,7 +856,7 @@ export function ConsultantReportGenerationExample() {
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={fail} onChange={(event) => setFail(event.target.checked)} />
-        Simulate failure in this preview
+        {t("gallery.simulateFailureInThisPreview")}
       </label>
       <ConsultantReports
         reports={meetingReports({ reports })}
@@ -872,13 +882,14 @@ export function ConsultantReportGenerationExample() {
 }
 
 export function ConsultantSelectorExample() {
+  const { t } = useLocale();
   const [selected, setSelected] = useState("lisa");
   const [preview, setPreview] = useState<{ narrow: boolean; trigger: HTMLButtonElement }>();
   const [confirmed, setConfirmed] = useState<string>();
   return (
     <div className="space-y-4">
       <ConsultantOptionGroup
-        aria-label="Consultant card states"
+        aria-label={t("gallery.consultantCardStates")}
         value={selected}
         onValueChange={setSelected}
         className="grid gap-2 sm:grid-cols-2"
@@ -890,13 +901,13 @@ export function ConsultantSelectorExample() {
       <div className="flex flex-wrap items-center gap-2">
         <Button size="compact" variant="outline"
           onClick={(event) => setPreview({ narrow: false, trigger: event.currentTarget })}>
-          Open selector
+          {t("gallery.openSelector")}
         </Button>
         <Button size="compact" variant="outline"
           onClick={(event) => setPreview({ narrow: true, trigger: event.currentTarget })}>
-          Open narrow preview
+          {t("gallery.openNarrowPreview")}
         </Button>
-        {confirmed && <p role="status" className="text-xs text-muted-foreground">{confirmed} selected for the preview.</p>}
+        {confirmed && <p role="status" className="text-xs text-muted-foreground">{confirmed} {t("gallery.selectedForThePreview")}</p>}
       </div>
       {preview && (
         <ConsultantSelector
@@ -923,9 +934,17 @@ export function NarrowMeetingHealthExample() {
   );
 }
 
+const healthPreviewLabels = {
+  "ready": "gallery.healthStatusReady",
+  "pending": "gallery.healthStatusPending",
+  "generating": "gallery.healthStatusGenerating",
+  "unavailable": "gallery.healthStatusUnavailable",
+  "failed": "gallery.healthStatusFailed"
+} as const;
 const healthPreviews = ["ready", "pending", "generating", "unavailable", "failed"] as const;
 
 export function MeetingHealthStatesExample() {
+  const { t } = useLocale();
   const [status, setStatus] = useState<MeetingHealthStatus>("pending");
   const [running, setRunning] = useState(false);
   useEffect(() => {
@@ -939,7 +958,7 @@ export function MeetingHealthStatesExample() {
 
   return (
     <div className="space-y-4">
-      <div role="group" aria-label="Meeting health state previews" className="flex flex-wrap gap-2">
+      <div role="group" aria-label={t("gallery.meetingHealthStatePreviews")} className="flex flex-wrap gap-2">
         {healthPreviews.map((preview) => (
           <Button key={preview} type="button" size="compact" variant={status === preview ? "secondary" : "outline"}
             aria-pressed={status === preview} className="capitalize"
@@ -948,7 +967,7 @@ export function MeetingHealthStatesExample() {
               setStatus(preview);
             }}
           >
-            {preview}
+            {t(healthPreviewLabels[preview])}
           </Button>
         ))}
       </div>
@@ -963,6 +982,7 @@ export function MeetingHealthStatesExample() {
 }
 
 export function ConsultantAvatarExample() {
+  const { t } = useLocale();
   return (
     <div className="space-y-5">
       <ul className="flex flex-wrap gap-4">
@@ -973,7 +993,7 @@ export function ConsultantAvatarExample() {
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap items-end gap-4" aria-label="Consultant avatar sizes">
+      <div className="flex flex-wrap items-end gap-4" aria-label={t("gallery.consultantAvatarSizes")}>
         {([20, 24, 32, 40, 48] as const).map((size) => (
           <div key={size} className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
             <ConsultantAvatar consultantId="lisa" size={size} />

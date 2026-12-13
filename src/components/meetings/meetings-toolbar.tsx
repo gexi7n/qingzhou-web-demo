@@ -1,4 +1,6 @@
 "use client";
+import { meetingStatusKeys } from "@/lib/i18n/messages";
+import { useLocale } from "@/providers/locale";
 import {
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
@@ -32,13 +34,14 @@ export const defaultFilters = {
   sort: "newest",
 };
 export type Filters = typeof defaultFilters;
-const statusChoices = statuses.map(status => ({ id: status, name: status }));
+
 function Choice({
   name,
   icon: Icon,
   value,
   choices,
   change,
+  all,
   sort = false,
 }: {
   name: string;
@@ -46,6 +49,7 @@ function Choice({
   value: string;
   choices: { id: string; name: string }[];
   change: (id: string) => void;
+  all?: string;
   sort?: boolean;
 }) {
   const selected = choices.find((c) => c.id === value);
@@ -74,8 +78,7 @@ function Choice({
         <DropdownMenuRadioGroup value={value} onValueChange={change}>
           {!sort && (
             <DropdownMenuRadioItem value="">
-              All {name.toLowerCase()}
-              {name === "Status" ? "es" : name === "Folder" ? "s" : ""}
+              {all}
             </DropdownMenuRadioItem>
           )}
           {choices.map((c) => (
@@ -92,13 +95,17 @@ export function MeetingsToolbar({
   value,
   change,
   scoped,
+  participants = people,
   collections,
 }: {
   value: Filters;
   change: (next: Filters) => void;
   scoped: boolean;
+  participants?: { id: string; name: string }[];
   collections: { id: string; name: string }[];
 }) {
+  const { t } = useLocale();
+  const statusChoices = statuses.map(status => ({ id: status, name: t(meetingStatusKeys[status]) }));
   const apply = (selection: Pick<Filters, "folder" | "person" | "status">) => change({ ...value, ...selection });
   const set = (key: keyof Filters, v: string) => change({ ...value, [key]: v });
   return (
@@ -107,23 +114,23 @@ export function MeetingsToolbar({
         <div className="relative min-w-0 flex-1 @max-xl/filters:basis-full @xl/filters:min-w-40">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-3.5 text-muted-foreground" />
           <Input
-            aria-label="Search meetings"
-            placeholder="Search meetings…"
+            aria-label={t("list.search")}
+            placeholder={t("search.placeholder")}
             className="h-8 pl-8 @max-xl/filters:pr-8 text-[13px] shadow-none md:text-[13px]"
             value={value.query}
             onChange={(e) => set("query", e.target.value)}
           />
-          {value.query && <button type="button" aria-label="Clear search" onClick={() => set("query", "")}
+          {value.query && <button type="button" aria-label={t("list.clearSearch")} onClick={() => set("query", "")}
             className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted-foreground @xl/filters:hidden"><X className="size-4" /></button>}
         </div>
-        <MobileMeetingFilters value={value} collections={collections} participants={people} statuses={statusChoices} scoped={scoped} apply={apply} />
+        <MobileMeetingFilters value={value} collections={collections} participants={participants} statuses={statusChoices} scoped={scoped} apply={apply} />
         <div className="hidden @xl/filters:contents">
           {!scoped && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="compact">
                   <FolderClosed />
-                  Collections
+                  {t("nav.collections")}
                   {value.folder ? " (" + value.folder.split(",").length + ")" : ""}
                   <ChevronDown className="size-3" />
                 </Button>
@@ -143,14 +150,16 @@ export function MeetingsToolbar({
             </DropdownMenu>
           )}
           <Choice
-            name="Participants"
+            all={t("filter.allPeople")}
+            name={t("filter.people")}
             icon={UsersRound}
             value={value.person}
-            choices={people}
+            choices={participants}
             change={(v) => set("person", v)}
           />
           <Choice
-            name="Status"
+            all={t("filter.allStatuses")}
+            name={t("filter.status")}
             icon={CircleDot}
             value={value.status}
             choices={statusChoices}
@@ -159,15 +168,15 @@ export function MeetingsToolbar({
         </div>
         <div className="ml-auto">
           <Choice
-            name="Sort by date"
+            name={t("filter.sort")}
             sort
             icon={
               value.sort === "newest" ? ArrowDownWideNarrow : ArrowUpWideNarrow
             }
             value={value.sort}
             choices={[
-              { id: "newest", name: "Newest first" },
-              { id: "oldest", name: "Oldest first" },
+              { id: "newest", name: t("filter.newest") },
+              { id: "oldest", name: t("filter.oldest") },
             ]}
             change={(v) => set("sort", v)}
           />
@@ -180,10 +189,10 @@ export function MeetingsToolbar({
             onClick={() => change({ ...defaultFilters, sort: value.sort })}
           >
             <X />
-            Clear filters
+            {t("filter.clear")}
           </Button>
         )}
-        <ActiveMeetingFilters value={value} collections={scoped ? [] : collections} participants={people} apply={apply} />
+        <ActiveMeetingFilters value={value} collections={scoped ? [] : collections} participants={participants} apply={apply} />
       </div>
     </div>
   );

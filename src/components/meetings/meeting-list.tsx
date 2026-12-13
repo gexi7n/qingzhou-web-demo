@@ -1,5 +1,7 @@
 "use client";
+import { useLocale } from "@/providers/locale";
 import { Fragment, type ReactNode } from "react";
+import { meetingCount } from "@/lib/i18n/messages";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Clock3, FolderClosed } from "lucide-react";
@@ -14,6 +16,7 @@ import type { Meeting } from "@/types";
 export function MeetingRowMetadata({ time, minutes, collections, avatars }: {
   time: string; minutes: number; collections: { name: string }[]; avatars: ReactNode;
 }) {
+  const { t } = useLocale();
   const folder = collections[0];
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 text-muted-foreground">
@@ -21,7 +24,7 @@ export function MeetingRowMetadata({ time, minutes, collections, avatars }: {
         <Clock3 className="size-3.5" />
         {time}
         <span aria-hidden>·</span>
-        {minutes} min
+        {t("list.minutes", { minutes })}
       </span>
       {folder && (
         <span
@@ -43,6 +46,7 @@ export function MeetingRowMetadata({ time, minutes, collections, avatars }: {
 }
 
 function MeetingItem({ m }: { m: Meeting }) {
+  const { locale } = useLocale();
   const path = usePathname();
   const collection =
     /^\/collections\/(?!people(?:\/|$)|entities(?:\/|$))([^/]+)$/.exec(
@@ -78,10 +82,10 @@ function MeetingItem({ m }: { m: Meeting }) {
         >
           {m.summary}
         </p>
-        <MeetingRowMetadata time={timeLabel(m.start)} minutes={m.minutes} collections={collections}
+        <MeetingRowMetadata time={timeLabel(m.start, locale)} minutes={m.minutes} collections={collections}
           avatars={<ParticipantAvatars ids={m.participants} />} />
       </div>
-      <MeetingActions meeting={m} />
+      <MeetingActions meeting={m} collectionId={collections.find(c=>c.id===collection)?.id} />
     </article>
   );
 }
@@ -92,6 +96,7 @@ export function MeetingList({
   meetings: Meeting[];
   now: Date;
 }) {
+  const { locale } = useLocale();
   const groups = new Map<string, Meeting[]>();
   for (const meeting of meetings) {
     const day = dateKey(new Date(meeting.start));
@@ -101,7 +106,7 @@ export function MeetingList({
   return (
     <div className="space-y-6">
       {[...groups].map(([day, items]) => {
-        const heading = dateHeading(items[0].start, now);
+        const heading = dateHeading(items[0].start, now, locale);
         return (
           <section key={day} aria-label={heading.label + ", " + heading.date}>
             <div className="mb-3 flex items-baseline gap-2.5">
@@ -112,7 +117,7 @@ export function MeetingList({
                 {heading.date}
               </time>
               <span className="ml-auto text-xs text-muted-foreground">
-                {items.length} {items.length === 1 ? "meeting" : "meetings"}
+                {meetingCount(locale, items.length)}
               </span>
             </div>
             <div className="overflow-hidden rounded-xl border bg-card">

@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/providers/locale";
 
 import { useRef } from "react";
 import {
@@ -25,6 +26,7 @@ export function DiscardChangesDialog({
   discard: () => void;
   preserveNavigationFocusOnDiscard?: boolean;
 }) {
+  const { t } = useLocale();
   const returnFocus = useRef<HTMLElement | null>(null);
   const skipReturnFocus = useRef(false);
   return (
@@ -43,13 +45,13 @@ export function DiscardChangesDialog({
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+          <AlertDialogTitle>{t("common.unsaved")}</AlertDialogTitle>
           <AlertDialogDescription>
             {description}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel size="compact">Keep editing</AlertDialogCancel>
+          <AlertDialogCancel size="compact">{t("common.keep")}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             size="compact"
@@ -58,7 +60,7 @@ export function DiscardChangesDialog({
               discard();
             }}
           >
-            Discard changes
+            {t("common.discard")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

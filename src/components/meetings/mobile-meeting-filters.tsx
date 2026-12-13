@@ -1,5 +1,8 @@
 "use client";
+import { meetingStatusKeys } from "@/lib/i18n/messages";
+import { useLocale } from "@/providers/locale";
 
+import { statuses, type MeetingStatus } from "@/types";
 import { useId, useState, type ReactNode } from "react";
 import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +54,7 @@ export function MobileMeetingFilters({ value, collections, participants, statuse
   value: Filters; collections: Option[]; participants: Option[]; statuses: Option[];
   scoped: boolean; apply: (selection: Selection) => void;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Selection>(empty);
   const count = Number(!scoped && !!value.folder) + Number(!!value.person) + Number(!!value.status);
@@ -61,15 +65,15 @@ export function MobileMeetingFilters({ value, collections, participants, statuse
     }}>
       <SheetTrigger asChild>
         <Button type="button" variant="outline" size="compact" className="@xl/filters:hidden">
-          <SlidersHorizontal /> Filters {count > 0 && <span className="tabular-nums">{count}</span>}
+          <SlidersHorizontal /> {t("filter.title")} {count > 0 && <span className="tabular-nums">{count}</span>}
         </Button>
       </SheetTrigger>
       <SheetContent side="bottom" aria-describedby={undefined}
         className="max-h-[calc(100dvh-env(safe-area-inset-top)-1rem)] gap-0 rounded-t-xl">
-        <SheetHeader className="shrink-0 border-b pr-12"><SheetTitle>Filters</SheetTitle></SheetHeader>
+        <SheetHeader className="shrink-0 border-b pr-12"><SheetTitle>{t("filter.title")}</SheetTitle></SheetHeader>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4">
           {!scoped && (
-            <FilterGroup title="Collections" expanded>
+            <FilterGroup title={t("nav.collections")} expanded>
               {collections.map(item => (
                 <label key={item.id} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-muted">
                   <SelectionCheckbox checked={draft.folder.split(",").includes(item.id)}
@@ -79,14 +83,14 @@ export function MobileMeetingFilters({ value, collections, participants, statuse
               ))}
             </FilterGroup>
           )}
-          <SingleChoiceGroup title="Participants" all="All participants" choices={participants} value={draft.person}
+          <SingleChoiceGroup title={t("filter.people")} all={t("filter.allPeople")} choices={participants} value={draft.person}
             change={person => setDraft(current => ({ ...current, person }))} />
-          <SingleChoiceGroup title="Status" all="All statuses" choices={statuses} value={draft.status}
+          <SingleChoiceGroup title={t("filter.status")} all={t("filter.allStatuses")} choices={statuses} value={draft.status}
             change={status => setDraft(current => ({ ...current, status }))} />
         </div>
         <SheetFooter className="shrink-0 flex-row items-center justify-between border-t pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <Button type="button" variant="ghost" onClick={() => setDraft(empty)}>Reset</Button>
-          <SheetClose asChild><Button type="button" onClick={() => apply(draft)}>Apply filters</Button></SheetClose>
+          <Button type="button" variant="ghost" onClick={() => setDraft(empty)}>{t("filter.reset")}</Button>
+          <SheetClose asChild><Button type="button" onClick={() => apply(draft)}>{t("filter.apply")}</Button></SheetClose>
         </SheetFooter>
       </SheetContent>
     </Sheet>
@@ -96,22 +100,23 @@ export function MobileMeetingFilters({ value, collections, participants, statuse
 export function ActiveMeetingFilters({ value, collections, participants, apply }: {
   value: Filters; collections: Option[]; participants: Option[]; apply: (selection: Selection) => void;
 }) {
+  const { t } = useLocale();
   const chips = collections.filter(item => value.folder.split(",").includes(item.id))
     .map(item => ({ key: "folder-" + item.id, name: item.name, next: { ...value, folder: toggleFolder(value.folder, item.id, false) } }));
   const person = participants.find(item => item.id === value.person);
   if (person) chips.push({ key: "person", name: person.name, next: { ...value, person: "" } });
-  if (value.status) chips.push({ key: "status", name: value.status, next: { ...value, status: "" } });
+  if (value.status) chips.push({ key: "status", name: statuses.includes(value.status as MeetingStatus) ? t(meetingStatusKeys[value.status as MeetingStatus]) : value.status, next: { ...value, status: "" } });
   if (!chips.length) return null;
   return (
-    <div role="group" aria-label="Active filters" className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 @xl/filters:hidden">
+    <div role="group" aria-label={t("filter.active")} className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 @xl/filters:hidden">
       {chips.map(chip => (
         <Badge key={chip.key} asChild variant="secondary" className="max-w-full bg-muted text-foreground">
-          <button type="button" aria-label={"Remove " + chip.name} onClick={() => apply(chip.next)}>
+          <button type="button" aria-label={t("filter.remove", { name: chip.name })} onClick={() => apply(chip.next)}>
             <span className="truncate">{chip.name}</span><X aria-hidden />
           </button>
         </Badge>
       ))}
-      <Button type="button" variant="ghost" size="xs" onClick={() => apply(empty)}>Clear all</Button>
+      <Button type="button" variant="ghost" size="xs" onClick={() => apply(empty)}>{t("filter.clearAll")}</Button>
     </div>
   );
 }

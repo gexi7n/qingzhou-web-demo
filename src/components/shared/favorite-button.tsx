@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { IconActionButton } from "./icon-action-button";
@@ -26,9 +27,10 @@ export function FavoriteButton({
   selected: boolean;
   onClick: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <IconActionButton
-      label={selected ? "Remove from favorites" : "Add to favorites"}
+      label={t(selected ? "detail.removeFavorite" : "detail.addFavorite")}
       aria-pressed={selected}
       onClick={onClick}
     >

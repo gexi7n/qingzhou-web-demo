@@ -7,10 +7,10 @@ import {
   Users,
 } from "lucide-react";
 export const navigation = [
-  { name: "Meetings", path: "/meetings", icon: CalendarDays },
-  { name: "Collections", path: "/collections", icon: LibraryBig },
-  { name: "AI Chats", path: "/chat", icon: MessagesSquare },
-  { name: "Action Items", path: "/action-items", icon: ListChecks },
-  { name: "Insights", path: "/insights", icon: ChartNoAxesCombined },
-  { name: "Shared with me", path: "/shared", icon: Users },
-];
+  { labelKey: "nav.meetings", path: "/meetings", icon: CalendarDays },
+  { labelKey: "nav.collections", path: "/collections", icon: LibraryBig },
+  { labelKey: "nav.aiChats", path: "/chat", icon: MessagesSquare },
+  { labelKey: "meeting.actionItems", path: "/action-items", icon: ListChecks },
+  { labelKey: "meeting.insights", path: "/insights", icon: ChartNoAxesCombined },
+  { labelKey: "nav.sharedWithMe", path: "/shared", icon: Users },
+] as const;

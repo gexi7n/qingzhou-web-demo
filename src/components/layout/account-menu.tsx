@@ -1,9 +1,12 @@
 "use client";
+import { useLocale } from "@/providers/locale";
+import { localeNames, locales } from "@/lib/i18n/messages";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   ChevronsUpDown,
+  Languages,
   UserRound,
   Settings,
   SunMoon,
@@ -29,6 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function AccountMenu() {
+  const { locale, selectLocale, t } = useLocale();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const { notify, data } = useWorkspace();
@@ -40,7 +44,7 @@ export function AccountMenu() {
       router.replace("/login");
       router.refresh();
     } catch {
-      notify("Unable to sign out. Please try again.");
+      notify(t("account.logoutError"));
     }
   }
   return (
@@ -48,7 +52,7 @@ export function AccountMenu() {
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton
           size="lg"
-          aria-label="Account menu"
+          aria-label={t("account.menu")}
           className="gap-3"
         >
           <Avatar className="size-8 shrink-0 rounded-lg">
@@ -59,7 +63,7 @@ export function AccountMenu() {
           <span className="grid flex-1 text-left group-data-[collapsible=icon]:hidden">
             <strong className="text-sm font-medium">{user.name}</strong>
             <span className="text-xs text-muted-foreground">
-              {data.subscription.plan === "pro" ? "Pro Plan" : "Free Plan"}
+              {data.subscription.plan === "pro" ? t("account.pro") : t("account.free")}
             </span>
           </span>
           <ChevronsUpDown className="text-muted-foreground group-data-[collapsible=icon]:hidden" />
@@ -67,27 +71,39 @@ export function AccountMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-52">
         <DropdownMenuItem
-          onSelect={() => notify("You are using Alex Morgan’s demo account.")}
+          onSelect={() => notify(t("account.notice", { name: user.name }))}
         >
           <UserRound />
-          Account
+          {t("account.title")}
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/settings" onClick={() => setOpenMobile(false)}>
             <Settings />
-            Settings
+            {t("nav.settings")}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <SunMoon />
-            Appearance
+            {t("theme.title")}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-              {["light", "dark", "system"].map((t) => (
-                <DropdownMenuRadioItem key={t} value={t} className="capitalize">
-                  {t}
+              {(["light", "dark", "system"] as const).map((mode) => (
+                <DropdownMenuRadioItem key={mode} value={mode} className="capitalize">
+                  {t(`theme.${mode}`)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger><Languages />{t("locale.title")}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup value={locale}>
+              {locales.map(option => (
+                <DropdownMenuRadioItem key={option} value={option} onSelect={() => selectLocale(option)}>
+                  <span lang={option}>{localeNames[option]}</span>
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -95,14 +111,14 @@ export function AccountMenu() {
         </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onSelect={() => notify("Plan upgrades are unavailable in the demo.")}
+          onSelect={() => notify(t("account.upgradeNotice"))}
         >
           <Crown />
-          Upgrade Plan
+          {t("account.upgrade")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => requestEditorExit(signOut)}>
           <LogOut />
-          Sign Out
+          {t("account.logout")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

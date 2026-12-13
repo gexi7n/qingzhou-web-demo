@@ -1,10 +1,15 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
+
 import { useEffect, useRef, useState } from "react";
 import {
   MeetingAssistantPanel, assistantConversationClass, useMeetingAssistantLayout,
 } from "@/components/assistant/meeting-assistant-panel";
 import { Button } from "@/components/ui/button";
+import { createDemo } from "@/lib/workspace-model";
+import { allMeetings, resolveScope } from "@/lib/chat-scope";
+import { ScopeControls } from "@/components/chat/scope-controls";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { AssistantMessage, ChatEmptyState, ChatGenerationStatus, UserMessage } from "@/components/chat/chat-content";
 import type { MeetingIntent } from "@/types";
@@ -31,6 +36,7 @@ const sampleHistory = [
 type Preview = { view: string; draft: string; messages: string[]; phase?: "generating" | "failed" | "stopped" };
 
 export function MeetingAssistantExample() {
+  const { t } = useLocale();
   const workspace = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -91,32 +97,32 @@ export function MeetingAssistantExample() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="compact" onClick={event => show("default", event.currentTarget)}>Default panel</Button>
-        <Button variant="outline" size="compact" onClick={event => show("wide", event.currentTarget)}>Wide panel</Button>
-        <Button variant="outline" size="compact" onClick={event => show("narrow", event.currentTarget)}>Narrow panel</Button>
+        <Button variant="outline" size="compact" onClick={event => show("default", event.currentTarget)}>{t("gallery.defaultPanel")}</Button>
+        <Button variant="outline" size="compact" onClick={event => show("wide", event.currentTarget)}>{t("gallery.widePanel")}</Button>
+        <Button variant="outline" size="compact" onClick={event => show("narrow", event.currentTarget)}>{t("gallery.narrowPanel")}</Button>
       </div>
       <label className="flex flex-wrap items-center gap-2 text-sm">
-        Chat state
+        {t("gallery.chatState")}
         <select value={view} className="h-8 rounded-md border bg-background px-2" onChange={event => chooseExample(event.target.value)}>
-          <option value="messages">Active conversation</option>
-          <option value="empty">Empty conversation</option>
-          <option value="filled">Filled composer</option>
-          <option value="multiline">Multiline composer</option>
-          <option value="disabled">Disabled send</option>
-          <option value="generating">Generating</option>
-          <option value="failed">Failed</option>
+          <option value="messages">{t("gallery.activeConversation")}</option>
+          <option value="empty">{t("gallery.emptyConversation")}</option>
+          <option value="filled">{t("gallery.filledComposer")}</option>
+          <option value="multiline">{t("gallery.multilineComposer")}</option>
+          <option value="disabled">{t("gallery.disabledSend")}</option>
+          <option value="generating">{t("gallery.generating")}</option>
+          <option value="failed">{t("status.failed")}</option>
         </select>
       </label>
       <label className="flex flex-wrap items-center gap-2 text-sm">
-        Conversation type
+        {t("gallery.conversationType")}
         <select value={intent} className="h-8 rounded-md border bg-background px-2" onChange={event => setIntent(event.target.value as typeof intent)}>
-          <option value="ask">Ask AI</option>
-          <option value="refine-summary">Refine summary</option>
-          <option value="clarification">Clarification</option>
+          <option value="ask">{t("assistant.askAI")}</option>
+          <option value="refine-summary">{t("assistant.refineSummary")}</option>
+          <option value="clarification">{t("clarification.context")}</option>
         </select>
       </label>
       <div ref={workspace} className={"flex h-[24rem] min-w-0 rounded-md border bg-background" + (narrow ? " max-w-sm" : "")}>
-        <section aria-label="Sample meeting document" className="min-w-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <section aria-label={t("gallery.sampleMeetingDocument")} className="min-w-0 flex-1 space-y-4 overflow-y-auto p-4">
           <h4 className="font-semibold">{meeting.title}</h4>
           {["Pilot scope", "Launch criteria", "Accessibility", "Research feedback", "Release dependencies", "Follow-up"].map(section => (
             <div key={section} className="space-y-1 text-sm">
@@ -134,13 +140,15 @@ export function MeetingAssistantExample() {
           heading={heading}
           meeting={meeting}
           intent={intent}
-          conversationHref={messages.length ? "#meeting-ai-assistant-title" : undefined}
+          expandBusy={intent === "ask" && phase === "generating"}
+          conversationHref={intent === "ask" && phase !== "generating" ? "#meeting-ai-assistant-title" : undefined}
           layout={layout}
+          previewHistory
           conversations={sampleHistory}
           onSelectChat={id => setIntent(id as MeetingIntent)}
           onNewChat={() => chooseExample("empty")}
         >
-          <div key={intent} role="region" aria-label="Assistant conversation" tabIndex={0} className={assistantConversationClass}>
+          <div key={intent} role="region" aria-label={t("assistant.conversation")} tabIndex={0} className={assistantConversationClass}>
             {messages.length === 0 && intent !== "clarification" && <div className="flex min-h-full items-center">
               <ChatEmptyState key={intent} intent={intent} onChoose={question => {
                 setDraft(question);
@@ -152,8 +160,8 @@ export function MeetingAssistantExample() {
                 ? <UserMessage key={index} content={message} />
                 : <AssistantMessage key={index} content={message} onCopy={() => {
                   void navigator.clipboard.writeText(message).then(
-                    () => setFeedback("Response copied."),
-                    () => setFeedback("Could not copy the response."),
+                    () => setFeedback(t("assistant.copied")),
+                    () => setFeedback(t("assistant.copyFailed")),
                   );
                 }} />)}
               {phase && <ChatGenerationStatus status={phase} onRetry={retrySample} />}
@@ -164,10 +172,22 @@ export function MeetingAssistantExample() {
               clearTimeout(replyTimers.current.get(intent));
               patchPreview({ phase: "stopped" });
             } : undefined}
-            disabled={view === "disabled"} placeholder="Ask about this meeting..." context={intent} />
+            disabled={view === "disabled"} placeholder={t("assistant.askPlaceholder")} context={intent} />
         </MeetingAssistantPanel>
       </div>
       <p role="status" className="text-xs text-muted-foreground">{feedback}</p>
     </div>
   );
+}
+
+export function GlobalComposerExample() {
+  const { t } = useLocale();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [value, setValue] = useState("");
+  const [data] = useState(() => createDemo(new Date("2026-12-11T12:00:00Z")));
+  const [context, setContext] = useState(allMeetings);
+  const scope = resolveScope(data, context, new Date());
+  return <ChatComposer workspace controls={<ScopeControls data={data} context={context} snapshot={scope} change={setContext} />}
+    notice={scope.effectiveCount === 0 ? t("scope.empty") : undefined} disabled={scope.effectiveCount === 0} input={input} value={value} onChange={setValue}
+    onSend={() => setValue("")} placeholder={t("chat.workspaceInput")} context="all-meetings" />;
 }

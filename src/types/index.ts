@@ -57,6 +57,8 @@ export interface CollectionMembership {
   addedAt: string;
 }
 export interface Person extends Participant {
+  organization?: string;
+  role?: string;
   aliases: string[];
   avatar: string | null;
   mergedIntoId: string | null;
@@ -73,12 +75,29 @@ export interface Entity {
   createdAt: string;
   updatedAt: string;
 }
+export type TimeRange = { type: "all" | "today" | "last7" | "last30" | "week" | "month" } |
+  { type: "custom"; from: string; to: string };
+export interface ScopeSnapshot extends ConversationContext {
+  timeRange: TimeRange;
+  startsAt: string | null;
+  endsBefore: string | null;
+  timeZone: string;
+  effectiveMeetingIds: string[];
+  effectiveCount: number;
+  missingIds: string[];
+  labels: (string | null)[];
+}
 export interface ConversationContext {
+  timeRange?: TimeRange;
   type: "all-meetings" | "meeting" | "collection" | "selected-meetings";
   meetingIds: string[];
   collectionIds: string[];
 }
+export interface ChatEvidence { meetingId: string; segmentId?: string }
 export interface ChatMessage {
+  scopeSnapshot?: ScopeSnapshot;
+  claimSources?: { block: number; sources: ChatEvidence[] }[];
+  feedback?: "up" | "down";
   id: string;
   role: "user" | "assistant";
   content: string;
@@ -91,6 +110,7 @@ export interface ChatMessage {
   summaryProposalChanges?: string[];
 }
 export interface Conversation {
+  origin?: { entry: "meeting" | "list" | "global" | "legacy"; meetingId?: string };
   id: string;
   meetingIntent?: MeetingIntent;
   title: string;
@@ -117,6 +137,7 @@ export interface WeeklyReport {
 }
 export interface WorkspaceV2 extends Pick<Workspace, "meetings"> {
   version: 2;
+  chineseReviewSeeded?: boolean;
   demoDataVersion?: 1;
   collections: Collection[];
   memberships: CollectionMembership[];

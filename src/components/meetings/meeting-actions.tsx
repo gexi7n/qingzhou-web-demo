@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/providers/locale";
 import { useRef, useState } from "react";
 import {
   Copy,
@@ -9,9 +10,12 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import type { Meeting } from "@/types";
+import type { Meeting, CollectionMembership } from "@/types";
 import { useWorkspace } from "@/providers/workspace";
 import { Button } from "@/components/ui/button";
+import { MembershipDialog } from "@/components/collections/membership-dialog";
+import { changeMemberships } from "@/lib/workspace-model";
+import { useToast } from "@/providers/toast";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -34,18 +38,22 @@ import { FavoriteIcon } from "@/components/shared/favorite-button";
 export function MeetingActions({
   meeting,
   detail,
+  collectionId,
 }: {
   meeting: Meeting;
+  collectionId?: string;
   detail?: {
     onExport?: (trigger: HTMLButtonElement | null) => void;
     onDelete: () => void;
     beforeDelete?: (proceed: () => void) => void;
   };
 }) {
-  const { data, update, notify } = useWorkspace();
+  const { t } = useLocale();
+  const { update, notify } = useWorkspace();
   const [dialog, setDialog] = useState<
     "rename" | "delete" | "share" | "collections" | null
   >(null);
+  const toast = useToast();
   const close = () => setDialog(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const openingExport = useRef(false);
@@ -68,8 +76,8 @@ export function MeetingActions({
           <IconActionButton
             ref={menuTrigger}
             className="relative z-10 text-muted-foreground"
-            label={detail ? "More actions" : "Actions for " + meeting.title}
-            tooltip="More actions"
+            label={detail ? t("list.more") : t("list.actions", { title: meeting.title })}
+            tooltip={t("list.more")}
           >
             <Ellipsis />
           </IconActionButton>
@@ -80,12 +88,30 @@ export function MeetingActions({
         }}>
           <DropdownMenuItem onSelect={() => setDialog("rename")}>
             <Pencil />
-            Rename
+            {t("list.rename")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDialog("collections")}>
             <LibraryBig />
-            Add to collections
+            {t("list.addCollections")}
           </DropdownMenuItem>
+          {collectionId && <DropdownMenuItem onSelect={()=>{
+            let removed: CollectionMembership | undefined;
+            try {
+              update(d=>{
+                removed=d.memberships.find(p=>p.meetingId===meeting.id && p.collectionId===collectionId);
+                return removed?changeMemberships(d,[],[removed]):d;
+              },{readLatest:true,requirePersistence:true});
+              if (removed) toast(t("membership.removed"),undefined,{label:t("membership.undo"),run:()=>{
+                if (!removed) return;
+                const pair=removed;
+                try {
+                  update(d=>changeMemberships(d,[pair],[]),{readLatest:true,requirePersistence:true});
+                  removed=undefined;
+                  toast(t("list.done"));
+                } catch {notify(t("storage.unavailable"))}
+              }});
+            } catch {notify(t("storage.unavailable"))}
+          }}>{t("membership.remove")}</DropdownMenuItem>}
           {!detail && (
             <>
               <DropdownMenuItem
@@ -93,12 +119,12 @@ export function MeetingActions({
               >
                 <FavoriteIcon selected={!!meeting.isFavorite} />
                 {meeting.isFavorite
-                  ? "Remove from Favorites"
-                  : "Add to Favorites"}
+                  ? t("list.unfavorite")
+                  : t("list.favorite")}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialog("share")}>
                 <Share2 />
-                Share
+                {t("list.share")}
               </DropdownMenuItem>
             </>
           )}
@@ -108,7 +134,7 @@ export function MeetingActions({
               detail.onExport?.(menuTrigger.current);
             }}>
               <Download />
-              Export meeting
+              {t("export.exportMeeting")}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
@@ -121,77 +147,31 @@ export function MeetingActions({
             }}
           >
             <Trash2 />
-            {detail ? "Delete meeting" : "Delete"}
+            {detail ? t("list.deleteMeeting") : t("list.delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog === "collections" && (
-        <Dialog open onOpenChange={(open) => !open && close()}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Add to collections</DialogTitle>
-              <DialogDescription>
-                Select all collections for this meeting. Changes save
-                immediately.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="max-h-72 space-y-3 overflow-y-auto">
-              {data.collections.map((c) => (
-                <label key={c.id} className="flex items-center gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={data.memberships.some(
-                      (x) =>
-                        x.collectionId === c.id && x.meetingId === meeting.id,
-                    )}
-                    onChange={(e) =>
-                      update((d) => ({
-                        ...d,
-                        memberships: e.target.checked
-                          ? [
-                              ...d.memberships,
-                              {
-                                collectionId: c.id,
-                                meetingId: meeting.id,
-                                addedAt: new Date().toISOString(),
-                              },
-                            ]
-                          : d.memberships.filter(
-                              (x) =>
-                                !(
-                                  x.meetingId === meeting.id &&
-                                  x.collectionId === c.id
-                                ),
-                            ),
-                      }))
-                    }
-                  />
-                  {c.name}
-                </label>
-              ))}
-            </div>
-            <Button onClick={close}>Done</Button>
-          </DialogContent>
-        </Dialog>
+        <MembershipDialog kind="meeting" id={meeting.id} close={close} returnFocus={()=>menuTrigger.current?.focus()}/>
       )}
       {dialog === "rename" && (
         <EditDialog
-          title="Rename meeting"
-          label="Meeting title"
-          description="Update the title in your workspace."
+          title={t("list.renameMeeting")}
+          label={t("list.title")}
+          description={t("list.renameHint")}
           initial={meeting.title}
-          action="Save changes"
+          action={t("list.save")}
           close={close}
           onSave={(title) => change({ title })}
         />
       )}
       {dialog === "delete" && (
         <ConfirmDialog
-          title="Delete meeting?"
+          title={t("list.deleteTitle")}
           description={
-            "“" + meeting.title + "” will be removed from this workspace."
+            t("list.deleteHint", { title: meeting.title })
           }
-          action="Delete meeting"
+          action={t("list.deleteMeeting")}
           close={close}
           onConfirm={() => {
             update((d) => ({
@@ -206,15 +186,14 @@ export function MeetingActions({
         <Dialog open onOpenChange={(open) => !open && close()}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Share meeting</DialogTitle>
+              <DialogTitle>{t("share.dialogTitle")}</DialogTitle>
               <DialogDescription>
-                This demo link opens the meeting in this browser’s local
-                workspace.
+                {t("share.thisDemoLinkOpensTheMeetingIn")}
               </DialogDescription>
             </DialogHeader>
             <Input
               readOnly
-              aria-label="Demo link"
+              aria-label={t("share.demoLink")}
               value={url}
               onFocus={(e) => e.target.select()}
             />
@@ -222,14 +201,14 @@ export function MeetingActions({
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(url);
-                  notify("Demo link copied.");
+                  notify(t("share.demoLinkCopied"));
                 } catch {
-                  notify("Select the demo link and copy it manually.");
+                  notify(t("share.selectTheDemoLinkAndCopyIt"));
                 }
               }}
             >
               <Copy />
-              Copy link
+              {t("share.copyLink")}
             </Button>
           </DialogContent>
         </Dialog>

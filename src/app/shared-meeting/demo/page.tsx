@@ -3,10 +3,12 @@ import { LocalSharedMeeting } from "@/components/meetings/local-shared-meeting";
 import { SharedMeetingLayout } from "@/components/meetings/shared-meeting-layout";
 import { sharedDemoSnapshot } from "@/data/shared-meeting-demo";
 
-export const metadata: Metadata = {
-  title: "Shared meeting · Qingzhou Demo",
-  robots: { index: false, follow: false },
-};
+import { requestLocale } from "@/lib/i18n/server";
+import { translate } from "@/lib/i18n/messages";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translate(await requestLocale(), "sharedView.sharedMeetingQingzhouDemo"), robots: { index: false, follow: false } };
+}
 
 export default async function SharedMeetingDemoPage({
   searchParams,

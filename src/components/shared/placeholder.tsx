@@ -1,3 +1,6 @@
+"use client";
+
+import { useLocale } from "@/providers/locale";
 import Link from "next/link";
 import { PanelsTopLeft } from "lucide-react";
 import {
@@ -16,6 +19,7 @@ export function Placeholder({
   title: string;
   description: string;
 }) {
+  const { t } = useLocale();
   return (
     <>
       <PageHeader title={title} />
@@ -24,11 +28,11 @@ export function Placeholder({
           <EmptyMedia variant="icon">
             <PanelsTopLeft />
           </EmptyMedia>
-          <EmptyTitle>{title} preview</EmptyTitle>
+          <EmptyTitle>{t("global.previewTitle", { title })}</EmptyTitle>
           <EmptyDescription>{description}</EmptyDescription>
         </EmptyHeader>
         <Button asChild variant="outline">
-          <Link href="/meetings">Back to Meetings</Link>
+          <Link href="/meetings">{t("list.back")}</Link>
         </Button>
       </Empty>
     </>

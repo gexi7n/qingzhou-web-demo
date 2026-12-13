@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useId, useState } from "react";
 import { ChartNoAxesCombined, CircleAlert, FileQuestion, Info, LoaderCircle, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,9 +15,9 @@ import { cn } from "@/lib/utils";
 import type { MeetingHealth } from "@/types/meeting-detail";
 
 export const healthMetrics = [
-  { id: "ROM", displayId: "ROI", label: "Meeting Return", description: "Value of the outcomes relative to time spent." },
-  { id: "CQ", displayId: "CQ", label: "Consensus Quality", description: "Alignment around priorities and next steps." },
-  { id: "DQ", displayId: "DQ", label: "Decision Quality", description: "Clarity and ownership of decisions." },
+  { id: "ROM", displayId: "ROI", label: "Meeting Return", labelKey: "detail.meetingReturn", description: "Value of the outcomes relative to time spent.", descriptionKey: "detail.valueOfTheOutcomesRelativeToTime" },
+  { id: "CQ", displayId: "CQ", label: "Consensus Quality", labelKey: "detail.consensusQuality", description: "Alignment around priorities and next steps.", descriptionKey: "detail.alignmentAroundPrioritiesAndNextSteps" },
+  { id: "DQ", displayId: "DQ", label: "Decision Quality", labelKey: "detail.decisionQuality", description: "Clarity and ownership of decisions.", descriptionKey: "detail.clarityAndOwnershipOfDecisions" },
 ] as const;
 
 export type MetricAnalysis = readonly [string, string, string];
@@ -31,8 +32,8 @@ const center = [120, 140] as const;
 const healthCard = "@container rounded-xl border bg-card p-6 text-card-foreground";
 const healthGrid = "grid items-center gap-6 @[40rem]:grid-cols-[minmax(0,36fr)_minmax(0,64fr)]";
 
-function metricTitle(metric: HealthMetric) {
-  return metric.displayId + " · " + metric.label;
+function metricTitle(metric: HealthMetric, t: ReturnType<typeof useLocale>["t"]) {
+  return metric.displayId + " · " + t(metric.labelKey);
 }
 
 function pointAt(axis: (typeof axes)[number], score: number) {
@@ -51,6 +52,7 @@ function HealthRadarChart({ scores, active, hover, focus }: Partial<MetricIntera
   scores: HealthScore[];
   active?: MetricId;
 }) {
+  const { t } = useLocale();
   const points = axes.map((axis, index) => {
     const score = scores[index];
     return score === undefined ? null : pointAt(axis, score);
@@ -60,9 +62,8 @@ function HealthRadarChart({ scores, active, hover, focus }: Partial<MetricIntera
       <svg
         viewBox={`0 0 ${chartSize} ${chartSize}`}
         role="img"
-        aria-label={"Meeting health radar chart. " + healthMetrics.map((metric, index) =>
-          metric.displayId + " " + (scores[index]?.toFixed(1) ?? "score unavailable") +
-            (scores[index] === undefined ? "" : " out of 5"),
+        aria-label={(t("detail.meetingHealthRadarChart") + " ") + healthMetrics.map((metric, index) =>
+          metric.displayId + " " + (scores[index] === undefined ? t("detail.scoreUnavailable") : t("detail.scoreOfFive", { score: scores[index].toFixed(1) })),
         ).join(", ")}
         className="size-full"
       >
@@ -94,13 +95,13 @@ function HealthRadarChart({ scores, active, hover, focus }: Partial<MetricIntera
       {points.map((point, index) => {
         if (!point) return null;
         const metric = healthMetrics[index];
-        const value = scores[index]?.toFixed(1);
+        const value = scores[index]!.toFixed(1);
         return (
           <Tooltip key={metric.displayId} disableHoverableContent>
             <TooltipTrigger asChild>
               <span
                 role="img"
-                aria-label={metricTitle(metric) + ", " + value + " out of 5"}
+                aria-label={metricTitle(metric, t) + ", " + t("detail.scoreOfFive", { score: value })}
                 tabIndex={0}
                 className="absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full focus-visible:outline-2 focus-visible:outline-ring"
                 style={{ left: point[0] / chartSize * 100 + "%", top: point[1] / chartSize * 100 + "%" }}
@@ -110,7 +111,7 @@ function HealthRadarChart({ scores, active, hover, focus }: Partial<MetricIntera
                 onBlur={() => focus?.()}
               />
             </TooltipTrigger>
-            <TooltipContent sideOffset={3}>{metricTitle(metric)} · {value} / 5</TooltipContent>
+            <TooltipContent sideOffset={3}>{metricTitle(metric, t)} · {value} / 5</TooltipContent>
           </Tooltip>
         );
       })}
@@ -119,9 +120,10 @@ function HealthRadarChart({ scores, active, hover, focus }: Partial<MetricIntera
 }
 
 function MetricScoreBar({ label, score }: { label: string; score: number }) {
+  const { t } = useLocale();
   return (
     <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={maxScore}
-      aria-valuenow={score} aria-valuetext={score.toFixed(1) + " out of 5"}
+      aria-valuenow={score} aria-valuetext={t("detail.scoreOfFive", { score: score.toFixed(1) })}
       className="h-1 overflow-hidden rounded-full bg-muted dark:bg-border">
       <div className="h-full rounded-full bg-(--assistant-accent)" style={{ width: score / maxScore * 100 + "%" }} />
     </div>
@@ -134,8 +136,9 @@ function HealthMetricItem({ metric, score, analysis, active, hover, focus }: Met
   analysis?: string;
   active: boolean;
 }) {
+  const { t } = useLocale();
   const titleId = useId();
-  const title = metricTitle(metric);
+  const title = metricTitle(metric, t);
   return (
     <div className="py-2 first:pt-0 last:pb-0">
       <div
@@ -154,13 +157,13 @@ function HealthMetricItem({ metric, score, analysis, active, hover, focus }: Met
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h3 id={titleId} className="text-sm font-medium">{title}</h3>
-          {score === undefined ? <span className="text-xs text-muted-foreground">Score unavailable</span> : (
+          {score === undefined ? <span className="text-xs text-muted-foreground">{t("detail.scoreUnavailableLabel")}</span> : (
             <span className="shrink-0 text-xl font-semibold tabular-nums">
               {score.toFixed(1)} <span className="text-xs font-normal text-muted-foreground">/ 5</span>
             </span>
           )}
         </div>
-        {score !== undefined && <MetricScoreBar label={title + " score"} score={score} />}
+        {score !== undefined && <MetricScoreBar label={t("detail.metricScore", { metric: title })} score={score} />}
         {analysis && <p className="text-sm leading-[1.6] text-muted-foreground">{analysis}</p>}
       </div>
     </div>
@@ -171,6 +174,7 @@ export function MeetingHealthOverview({ health, metricAnalysis }: {
   health: MeetingHealth;
   metricAnalysis?: MetricAnalysis;
 }) {
+  const { t } = useLocale();
   const [hovered, hover] = useState<MetricId>();
   const [focused, focus] = useState<MetricId>();
   const active = hovered ?? focused;
@@ -191,7 +195,7 @@ export function MeetingHealthOverview({ health, metricAnalysis }: {
           </div>
           {!metricAnalysis && health.assessment && (
             <div className="mt-4 space-y-2">
-              <h3 className="text-sm font-medium">Overall assessment</h3>
+              <h3 className="text-sm font-medium">{t("detail.overallAssessment")}</h3>
               <p className="text-sm leading-[1.6] text-muted-foreground">{health.assessment}</p>
             </div>
           )}
@@ -202,13 +206,14 @@ export function MeetingHealthOverview({ health, metricAnalysis }: {
 }
 
 function MeetingHealthSkeleton() {
+  const { t } = useLocale();
   return (
     <div className={cn(healthCard, "space-y-5")}>
       <div role="status" className="flex items-start gap-3 text-sm">
         <LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
         <div className="space-y-1">
-          <p className="font-medium">Analyzing meeting health...</p>
-          <p className="text-muted-foreground">Evaluating meeting return, consensus, and decision quality.</p>
+          <p className="font-medium">{t("detail.analyzingMeetingHealth")}</p>
+          <p className="text-muted-foreground">{t("detail.evaluatingMeetingReturnConsensusAndDecisionQuality")}</p>
         </div>
       </div>
       <div aria-hidden="true" className={healthGrid}>
@@ -218,7 +223,7 @@ function MeetingHealthSkeleton() {
             <div key={metric.id} className="py-2 first:pt-0 last:pb-0">
               <div className="space-y-2 px-2 py-1">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <p className="text-sm font-medium">{metricTitle(metric)}</p>
+                  <p className="text-sm font-medium">{metricTitle(metric, t)}</p>
                   <Skeleton className="h-7 w-12 motion-reduce:animate-none" />
                 </div>
                 <Skeleton className="h-1 w-full rounded-full motion-reduce:animate-none" />
@@ -238,23 +243,23 @@ function MeetingHealthSkeleton() {
 const healthMessages = {
   pending: {
     icon: ChartNoAxesCombined,
-    title: "Get your meeting health analysis",
-    description: "Evaluate meeting outcomes, consensus, and decision quality with AI.",
-    action: { label: "Generate analysis", icon: Sparkles },
+    title: "detail.getYourMeetingHealthAnalysis",
+    description: "detail.evaluateMeetingOutcomesConsensusAndDecisionQuality",
+    action: { label: "detail.generateAnalysis", icon: Sparkles },
   },
   unavailable: {
     icon: FileQuestion,
-    title: "Not enough data to assess this meeting",
-    description: "Meeting health requires sufficient meeting content to provide a meaningful assessment.",
+    title: "detail.notEnoughDataToAssessThisMeeting",
+    description: "detail.meetingHealthRequiresSufficientMeetingContentTo",
     action: null,
   },
   failed: {
     icon: CircleAlert,
-    title: "Couldn't generate meeting health",
-    description: "Something went wrong while analyzing this meeting. Please try again.",
-    action: { label: "Try again", icon: RefreshCw },
+    title: "detail.couldnTGenerateMeetingHealth",
+    description: "detail.somethingWentWrongWhileAnalyzingThisMeeting",
+    action: { label: "detail.tryAgain", icon: RefreshCw },
   },
-};
+} as const;
 
 export function MeetingHealthState({ status, health, metricAnalysis, onGenerate }: {
   status: MeetingHealthStatus;
@@ -262,6 +267,7 @@ export function MeetingHealthState({ status, health, metricAnalysis, onGenerate 
   metricAnalysis?: MetricAnalysis;
   onGenerate?: () => void;
 }) {
+  const { t } = useLocale();
   if (status === "ready" && health) {
     return <MeetingHealthOverview health={health} metricAnalysis={metricAnalysis} />;
   }
@@ -273,12 +279,12 @@ export function MeetingHealthState({ status, health, metricAnalysis, onGenerate 
         <Icon aria-hidden className="size-6 text-muted-foreground" />
       </EmptyMedia>
       <EmptyHeader role={status === "failed" ? "alert" : undefined} className="gap-3">
-        <EmptyTitle role="heading" aria-level={3} className="text-sm tracking-normal">{title}</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
+        <EmptyTitle role="heading" aria-level={3} className="text-sm tracking-normal">{t(title)}</EmptyTitle>
+        <EmptyDescription>{t(description)}</EmptyDescription>
       </EmptyHeader>
       {action && onGenerate && (
         <Button type="button" size="compact" onClick={onGenerate}>
-          <action.icon aria-hidden /> {action.label}
+          <action.icon aria-hidden /> {t(action.label)}
         </Button>
       )}
     </Empty>
@@ -286,32 +292,33 @@ export function MeetingHealthState({ status, health, metricAnalysis, onGenerate 
 }
 
 export function MeetingHealthInfoPopover() {
+  const { t } = useLocale();
   const titleId = useId();
   const descriptionId = useId();
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="About meeting health" className="text-muted-foreground">
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("detail.aboutMeetingHealth")} className="text-muted-foreground">
           <Info aria-hidden />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={12} aria-labelledby={titleId} aria-describedby={descriptionId}
         className="w-80 max-w-[calc(100vw-24px)] max-h-(--radix-popover-content-available-height) space-y-4 overflow-y-auto">
         <PopoverHeader>
-          <PopoverTitle id={titleId}>About meeting health</PopoverTitle>
+          <PopoverTitle id={titleId}>{t("detail.aboutMeetingHealth")}</PopoverTitle>
           <PopoverDescription id={descriptionId}>
-            Meeting health evaluates three key dimensions of a meeting on a 5-point scale.
+            {t("detail.meetingHealthEvaluatesThreeKeyDimensionsOf")}
           </PopoverDescription>
         </PopoverHeader>
         <dl className="space-y-3 text-sm">
           {healthMetrics.map((metric) => (
             <div key={metric.id} className="space-y-1">
-              <dt className="font-medium">{metricTitle(metric)}</dt>
-              <dd className="text-muted-foreground">{metric.description}</dd>
+              <dt className="font-medium">{metricTitle(metric, t)}</dt>
+              <dd className="text-muted-foreground">{t(metric.descriptionKey)}</dd>
             </div>
           ))}
         </dl>
-        <p className="text-xs text-muted-foreground">AI-generated assessments may not capture the full context of a meeting.</p>
+        <p className="text-xs text-muted-foreground">{t("detail.aiGeneratedAssessmentsMayNotCaptureThe")}</p>
       </PopoverContent>
     </Popover>
   );

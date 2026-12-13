@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
+
 import {
   ChevronDown,
   FolderClosed,
@@ -26,20 +28,21 @@ import { people } from "@/data/demo";
 import { DemoDocumentActions } from "./examples";
 
 export function PageHeaderExamples() {
+  const { t } = useLocale();
   return (
     <div className="space-y-3">
       <div className="rounded-lg border p-4 sm:p-5">
         <PageHeader
-          title="Meetings"
+          title={t("nav.meetings")}
           actions={
             <>
               <Button type="button" variant="outline">
                 <Upload />
-                Import
+                {t("list.import")}
               </Button>
               <Button type="button">
                 <Plus />
-                New Meeting
+                {t("list.create")}
               </Button>
             </>
           }
@@ -48,11 +51,11 @@ export function PageHeaderExamples() {
       </div>
       <div className="rounded-lg border p-4 sm:p-5">
         <PageHeader
-          title="Collections"
+          title={t("nav.collections")}
           actions={
             <Button type="button">
               <Plus />
-              New Collection
+              {t("collections.newCollection")}
             </Button>
           }
         />
@@ -63,6 +66,7 @@ export function PageHeaderExamples() {
 }
 
 export function FavoriteExample() {
+  const { t } = useLocale();
   const [selected, setSelected] = useState(false);
   return (
     <div className="flex items-center gap-3 rounded-lg border p-4 sm:p-5">
@@ -71,19 +75,19 @@ export function FavoriteExample() {
         onClick={() => setSelected((value) => !value)}
       />
       <p role="status" className="text-sm text-muted-foreground">
-        {selected ? "Favorited" : "Default"}
+        {selected ? t("gallery.favorited") : t("gallery.default")}
       </p>
     </div>
   );
 }
 
-const toolbarStates = [
-  { label: "Pending", items: ["pending", "pending"] },
-  { label: "Completed", items: ["confirmed", "confirmed"] },
-  { label: "No clarification", items: [] },
-];
-
 export function ToolbarExamples() {
+  const { t } = useLocale();
+  const toolbarStates = [
+    { label: t("gallery.pending"), items: ["pending", "pending"] },
+    { label: t("status.completed"), items: ["confirmed", "confirmed"] },
+    { label: t("gallery.noClarification"), items: [] },
+  ];
   const [action, setAction] = useState("");
   return (
     <div className="divide-y rounded-lg border">
@@ -96,28 +100,28 @@ export function ToolbarExamples() {
             </h4>
             <div
               role="group"
-              aria-label={label + " summary toolbar"}
+              aria-label={t("gallery.toolbarLabel", { label })}
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="soft"
                   type="button"
-                  onClick={() => setAction("Refine summary")}
+                  onClick={() => setAction(t("assistant.refineSummary"))}
                 >
                   <Sparkles />
-                  Refine summary
+                  {t("assistant.refineSummary")}
                 </Button>
                 {count > 0 ? (
                   <Button
                     variant="soft"
                     softTone="amber"
                     type="button"
-                    aria-label={`Clarify, ${count} pending ${count === 1 ? "item" : "items"}`}
-                    onClick={() => setAction("Clarify")}
+                    aria-label={t(count === 1 ? "detail.clarifyOne" : "detail.clarifyOther", { count })}
+                    onClick={() => setAction(t("assistant.clarify"))}
                   >
                     <MessageCircleQuestion />
-                    Clarify
+                    {t("assistant.clarify")}
                     <span className="rounded-sm bg-warning-soft-hover px-1.5 tabular-nums">
                       {count}
                     </span>
@@ -129,10 +133,10 @@ export function ToolbarExamples() {
                       variant="secondary"
                       size="compact"
                       className="bg-muted shadow-none"
-                      onClick={() => setAction("Clarify")}
+                      onClick={() => setAction(t("assistant.clarify"))}
                     >
                       <MessageCircleQuestion className="size-4" />
-                      Clarify
+                      {t("assistant.clarify")}
                     </Button>
                   )
                 )}
@@ -146,7 +150,7 @@ export function ToolbarExamples() {
       })}
       {action && (
         <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
-          {action} selected in the preview.
+          {action} {t("gallery.selectedInThePreview")}
         </p>
       )}
     </div>
@@ -157,6 +161,7 @@ const meetingCollections = ["Product & Design", "Management"];
 const participants = people.slice(0, 4);
 
 export function MetadataExamples() {
+  const { t } = useLocale();
   return (
     <div className="space-y-4 rounded-lg border p-4 sm:p-5">
       <p className="text-xs text-muted-foreground">
@@ -164,13 +169,13 @@ export function MetadataExamples() {
         · 45 min
       </p>
       <dl className="space-y-3">
-        {["Single collection", "Multiple collections"].map((label, index) => (
+        {[t("gallery.singleCollection"), t("gallery.multipleCollections")].map((label, index) => (
           <div key={label} className="space-y-2">
             <dt className="text-xs font-medium">{label}</dt>
             <dd className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
               <div className="inline-flex items-center gap-2">
                 <ParticipantAvatarGroup participants={participants} />
-                <span>{participants.length} participants</span>
+                <span>{participants.length} {t("gallery.participants")}</span>
               </div>
               <span className="inline-flex min-w-0 items-center gap-2">
                 <Separator
@@ -188,7 +193,7 @@ export function MetadataExamples() {
                       <button
                         type="button"
                         className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:outline-hidden focus-visible:underline focus-visible:decoration-dotted focus-visible:decoration-2 focus-visible:underline-offset-2"
-                        aria-label={`Collections: ${meetingCollections[0]} +${meetingCollections.length - 1}`}
+                        aria-label={t("detail.collectionOverflow", { name: meetingCollections[0], count: meetingCollections.length - 1 })}
                       >
                         <FolderClosed className="size-3.5 shrink-0" />
                         <span>{meetingCollections[0]}</span>
@@ -200,9 +205,9 @@ export function MetadataExamples() {
                       align="start"
                       sideOffset={8}
                       className="w-56 space-y-2 p-3"
-                      aria-label="Collections"
+                      aria-label={t("nav.collections")}
                     >
-                      <PopoverTitle>Collections</PopoverTitle>
+                      <PopoverTitle>{t("nav.collections")}</PopoverTitle>
                       <ul className="space-y-2">
                         {meetingCollections.map((name) => (
                           <li

@@ -2,8 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-type Notice = { message: string; scope?: string };
-type Notify = (message: string, scope?: string) => void;
+type NoticeAction = { label: string; run: () => void };
+type Notice = { message: string; scope?: string; action?: NoticeAction };
+type Notify = (message: string, scope?: string, action?: NoticeAction) => void;
 
 const NoticeContext = createContext<Notice | undefined>(undefined);
 const NotifyContext = createContext<Notify | null>(null);
@@ -11,10 +12,10 @@ const NotifyContext = createContext<Notify | null>(null);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<Notice>();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const notify = useCallback<Notify>((message, scope) => {
+  const notify = useCallback<Notify>((message, scope, action) => {
     clearTimeout(timer.current);
-    setNotice({ message, scope });
-    timer.current = setTimeout(() => setNotice(undefined), 3500);
+    setNotice({ message, scope, action });
+    timer.current = setTimeout(() => setNotice(undefined), action ? 10000 : 3500);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -41,6 +42,7 @@ export function ToastViewport({
       {notice && notice.scope === scope && (
         <div className="rounded-lg border bg-popover px-4 py-2 text-sm text-popover-foreground shadow-sm">
           {notice.message}
+          {notice.action && <button className="pointer-events-auto ml-3 font-medium underline" onClick={notice.action.run}>{notice.action.label}</button>}
         </div>
       )}
     </div>

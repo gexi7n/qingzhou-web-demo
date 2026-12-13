@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, Clock } from "lucide-react";
 import { ParticipantAvatar } from "@/components/meetings/participant-avatars";
@@ -43,6 +44,7 @@ function CitationPillContent({ timestamp }: { timestamp: string }) {
 }
 
 export function SourceCitation(props: ReadingCitationProps | EditingCitationProps) {
+  const { t } = useLocale();
   if (props.mode !== "editing") return <ReadingCitation {...props} />;
   return (
     <span
@@ -54,12 +56,13 @@ export function SourceCitation(props: ReadingCitationProps | EditingCitationProp
         props.selected ? "ring-1 ring-inset ring-primary" : citationHover,
       )}
     >
-      <CitationPillContent timestamp={props.startSeconds === undefined ? "Source unavailable" : formatPlayback(props.startSeconds)} />
+      <CitationPillContent timestamp={props.startSeconds === undefined ? t("detail.sourceUnavailable") : formatPlayback(props.startSeconds)} />
     </span>
   );
 }
 
 function ReadingCitation({ source, label, active, unavailableTimestamp, previewOnTouch, onNavigate }: ReadingCitationProps) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const action = useRef<HTMLButtonElement>(null);
@@ -77,7 +80,7 @@ function ReadingCitation({ source, label, active, unavailableTimestamp, previewO
   if (!source) {
     return (
       <span className={citationStyle} title={label}>
-        <CitationPillContent timestamp={unavailableTimestamp ? unavailableTimestamp + " · Source unavailable" : "Source unavailable"} />
+        <CitationPillContent timestamp={unavailableTimestamp ? unavailableTimestamp + " · " + t("detail.sourceUnavailable") : t("detail.sourceUnavailable")} />
       </span>
     );
   }
@@ -94,7 +97,7 @@ function ReadingCitation({ source, label, active, unavailableTimestamp, previewO
         <button
           ref={trigger}
           type="button"
-          aria-label={`${label} · ${timestamp}`}
+          aria-label={label.trim() === timestamp ? timestamp : `${label} · ${timestamp}`}
           aria-expanded={open}
           aria-controls={open ? previewId : undefined}
           className={cn(
@@ -131,7 +134,7 @@ function ReadingCitation({ source, label, active, unavailableTimestamp, previewO
       </PopoverAnchor>
       <PopoverContent
         id={previewId}
-        aria-label="Original transcript"
+        aria-label={t("detail.originalTranscript")}
         align="start"
         collisionPadding={12}
         className="w-[340px] max-w-[calc(100vw-24px)] max-h-(--radix-popover-content-available-height) overflow-y-auto"
@@ -148,7 +151,7 @@ function ReadingCitation({ source, label, active, unavailableTimestamp, previewO
           if (document.activeElement === action.current) trigger.current?.focus();
         }}
       >
-        <PopoverTitle className="text-xs text-muted-foreground">Original transcript</PopoverTitle>
+        <PopoverTitle className="text-xs text-muted-foreground">{t("detail.originalTranscript")}</PopoverTitle>
         <div className="mt-3 flex items-center gap-2 text-sm">
           <ParticipantAvatar {...source.speaker} size="segment" />
           <span className="min-w-0 break-words font-medium">{source.speaker.name}</span>
@@ -171,7 +174,7 @@ function ReadingCitation({ source, label, active, unavailableTimestamp, previewO
             }}
             onClick={navigate}
           >
-            View transcript
+            {t("citation.viewTranscript")}
             <ArrowRight aria-hidden className="size-4" />
           </Button>
         </div>

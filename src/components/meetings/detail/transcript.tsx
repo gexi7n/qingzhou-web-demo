@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/providers/locale";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Pencil, Search, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,8 @@ export function countTranscriptEdits(
 export function TranscriptDiscardDialog(
   props: Omit<React.ComponentProps<typeof DiscardChangesDialog>, "description">,
 ) {
-  return <DiscardChangesDialog {...props} description="Your changes to the transcript will not be saved." />;
+  const { t } = useLocale();
+  return <DiscardChangesDialog {...props} description={t("detail.yourChangesToTheTranscriptWillNot")} />;
 }
 
 export function Transcript({
@@ -107,6 +109,7 @@ export function Transcript({
   cancel: () => void;
   save: (draft: TranscriptDraft, regenerate: boolean) => boolean;
 }) {
+  const { t } = useLocale();
   const { query, speaker } = filters;
   const [confirm, setConfirm] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -181,7 +184,7 @@ export function Transcript({
   if (!segments.length)
     return (
       <p className="rounded-lg border p-5 text-sm text-muted-foreground">
-        No transcript is available for this meeting.
+        {t("detail.noTranscriptIsAvailableForThisMeeting")}
       </p>
     );
 
@@ -195,7 +198,7 @@ export function Transcript({
       />
       <div
         role="group"
-        aria-label="Transcript toolbar"
+        aria-label={t("detail.transcriptToolbar")}
         className={cn(
           "mt-4 flex flex-wrap items-center justify-between gap-2",
           !editing && "@max-md:grid @max-md:grid-cols-[minmax(0,1fr)_auto]",
@@ -214,8 +217,8 @@ export function Transcript({
                 <Search className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
                 <Input
                   type="search"
-                  placeholder="Search transcript…"
-                  aria-label="Search transcript"
+                  placeholder={t("detail.searchTranscript")}
+                  aria-label={t("detail.searchTranscriptLabel")}
                   value={query}
                   onChange={(event) =>
                     setFilters({ query: event.target.value, speaker })
@@ -231,14 +234,14 @@ export function Transcript({
                     size="compact"
                     aria-label={
                       speaker
-                        ? "Filter by speaker: " + speakerName(speaker)
-                        : "Filter by speaker"
+                        ? t("detail.filterBySpeaker", { speaker: speakerName(speaker) })
+                        : t("detail.filterBySpeakerLabel")
                     }
                     className="min-w-0 max-w-full @max-md:justify-self-start"
                   >
                     <UsersRound />
                     <span className="truncate">
-                      {speaker ? speakerName(speaker) : "All speakers"}
+                      {speaker ? speakerName(speaker) : t("detail.allSpeakers")}
                     </span>
                     <ChevronDown className="size-3 text-muted-foreground" />
                   </Button>
@@ -254,7 +257,7 @@ export function Transcript({
                       }
                   >
                     <DropdownMenuRadioItem value="">
-                      All speakers
+                      {t("detail.allSpeakers")}
                     </DropdownMenuRadioItem>
                     {speakerIds.map((id) => (
                       <DropdownMenuRadioItem key={id} value={id}>
@@ -272,14 +275,14 @@ export function Transcript({
                   className="@max-md:order-last @max-md:col-span-full @max-md:justify-self-start"
                   onClick={() => setFilters({ query: "", speaker: "" })}
                 >
-                  Clear filters
+                  {t("filter.clear")}
                 </Button>
               )}
             </div>
             <IconActionButton
               className="@max-md:justify-self-end"
               ref={editButton}
-              label="Edit transcript"
+              label={t("detail.editTranscript")}
               onClick={startEditing}
             >
               <Pencil />
@@ -290,17 +293,17 @@ export function Transcript({
             <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
               {sourceReturn && <SourceReturnButton {...sourceReturn} />}
               <Pencil className="size-4 text-muted-foreground" aria-hidden />
-              Editing transcript
+              {t("detail.editingTranscript")}
               <span role="status" className="text-xs font-normal text-muted-foreground">
-                {modified > 0 && (modified === 1 ? "1 segment modified" : `${modified} segments modified`)}
+                {modified > 0 && t(modified === 1 ? "detail.modifiedOne" : "detail.modifiedOther", { count: modified })}
               </span>
               {hasBlank && (
-                <span className="text-xs text-destructive">Each segment needs text.</span>
+                <span className="text-xs text-destructive">{t("detail.eachSegmentNeedsText")}</span>
               )}
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <Button size="compact" variant="ghost" onClick={cancel}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 ref={saveButton}
@@ -308,7 +311,7 @@ export function Transcript({
                 disabled={!modified || hasBlank}
                 onClick={() => setConfirm(true)}
               >
-                Save changes
+                {t("list.save")}
               </Button>
             </div>
           </>
@@ -343,7 +346,7 @@ export function Transcript({
             >
               {draft ? (
                 <SoftTextarea
-                  aria-label={"Transcript segment " + (index + 1)}
+                  aria-label={t("detail.transcriptSegment", { number: index + 1 })}
                   aria-invalid={!(draft[line.id] ?? line.text).trim()}
                   value={draft[line.id] ?? line.text}
                   onChange={(event) => {
@@ -364,7 +367,7 @@ export function Transcript({
         })}
         {!display.length && (
           <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-            No transcript segments match these filters.
+            {t("detail.noTranscriptSegmentsMatchTheseFilters")}
           </p>
         )}
       </div>
@@ -377,25 +380,25 @@ export function Transcript({
           }}
         >
           <DialogHeader>
-            <DialogTitle>Regenerate meeting summary?</DialogTitle>
+            <DialogTitle>{t("detail.regenerateMeetingSummary")}</DialogTitle>
             <DialogDescription className="space-y-2">
               <span className="block">
-                You&apos;ve updated the transcript. Would you like to regenerate the meeting summary using the latest transcript?
+                {t("detail.youVeUpdatedTheTranscriptWouldYou")}
               </span>
               <span className="block">
-                You can also save your changes and keep the current summary.
+                {t("detail.youCanAlsoSaveYourChangesAnd")}
               </span>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-wrap">
             <DialogClose asChild>
-              <Button size="compact" variant="ghost">Cancel</Button>
+              <Button size="compact" variant="ghost">{t("common.cancel")}</Button>
             </DialogClose>
             <Button size="compact" variant="outline" onClick={() => commit(false)}>
-              Save transcript only
+              {t("detail.saveTranscriptOnly")}
             </Button>
             <Button size="compact" onClick={() => commit(true)}>
-              Save &amp; regenerate
+              {t("detail.saveRegenerate")}
             </Button>
           </DialogFooter>
         </DialogContent>

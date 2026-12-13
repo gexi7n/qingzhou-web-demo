@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
+
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const colors = [
@@ -96,6 +98,7 @@ const typography = [
 ] as const;
 
 export function Typography() {
+  const { t } = useLocale();
   const list = useRef<HTMLDListElement>(null);
   const [metrics, setMetrics] = useState<string[]>([]);
 
@@ -120,7 +123,7 @@ export function Typography() {
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        Font size / line height / weight
+        {t("gallery.fontSizeLineHeightWeight")}
       </p>
       <dl ref={list} className="divide-y rounded-lg border">
         {typography.map(([label, sample, className], index) => (
@@ -164,6 +167,7 @@ const radii = [
 ] as const;
 
 export function SpacingAndRadius() {
+  const { t } = useLocale();
   const radiusPreview = useRef<HTMLDListElement>(null);
   const [values, setValues] = useState<string[]>([]);
 
@@ -182,7 +186,7 @@ export function SpacingAndRadius() {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-3 rounded-lg border p-4">
-        <h4 className="text-sm font-semibold">Spacing</h4>
+        <h4 className="text-sm font-semibold">{t("gallery.spacing")}</h4>
         <dl className="space-y-2">
           {spacing.map(([pixels, token, width]) => (
             <div
@@ -201,7 +205,7 @@ export function SpacingAndRadius() {
         </dl>
       </div>
       <div className="space-y-3 rounded-lg border p-4">
-        <h4 className="text-sm font-semibold">Radius</h4>
+        <h4 className="text-sm font-semibold">{t("gallery.radius")}</h4>
         <dl ref={radiusPreview} className="flex flex-wrap gap-x-5 gap-y-4">
           {radii.map(([name, className], index) => (
             <div key={name} className="space-y-1.5 text-xs">

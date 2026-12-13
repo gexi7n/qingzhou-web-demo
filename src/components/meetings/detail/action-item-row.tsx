@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { CalendarDays, Check, Ellipsis, Pencil, Trash2, UserRound } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { Checkbox } from "radix-ui";
@@ -30,15 +31,16 @@ function DueDate({
   today: string;
   completed: boolean;
 }) {
+  const { t, locale } = useLocale();
   const date = new Date(value + "T12:00:00");
   if (!value || Number.isNaN(date.getTime()) || dateKey(date) !== value) {
-    return <span className="inline-flex items-center gap-1.5"><CalendarDays aria-hidden className="size-3" />No due date</span>;
+    return <span className="inline-flex items-center gap-1.5"><CalendarDays aria-hidden className="size-3" />{t("detail.noDueDate")}</span>;
   }
 
   const isToday = value === today;
   const overdue = !completed && !!today && value < today;
-  const label = actionDateLabel(date, value, today);
-  const full = date.toLocaleDateString("en-US", { dateStyle: "full" });
+  const label = actionDateLabel(date, value, today, locale);
+  const full = date.toLocaleDateString(locale, { dateStyle: "full" });
 
   return (
     <Tooltip>
@@ -52,8 +54,8 @@ function DueDate({
           )}
         >
           <CalendarDays aria-hidden className="size-3 shrink-0" />
-          <span aria-hidden="true">{isToday ? "Today" : overdue ? `${label} · Overdue` : label}</span>
-          <span className="sr-only">{isToday ? "Due today, " : overdue ? "Overdue, due " : "Due "}{full}</span>
+          <span aria-hidden="true">{isToday ? t("date.today") : overdue ? `${label} · Overdue` : label}</span>
+          <span className="sr-only">{isToday ? (t("detail.dueToday") + " ") : overdue ? (t("detail.overdueDue") + " ") : (t("detail.due") + " ")}{full}</span>
         </time>
       </TooltipTrigger>
       <TooltipContent>{full}</TooltipContent>
@@ -78,6 +80,7 @@ export function ActionItemRow({
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
+  const { t } = useLocale();
   const menuActionSelected = useRef(false);
   return (
     <article
@@ -87,7 +90,7 @@ export function ActionItemRow({
     >
       {onToggle ? <Checkbox.Root
         checked={item.completed}
-        aria-label={"Complete " + item.title}
+        aria-label={t("detail.complete", { title: item.title })}
         onCheckedChange={(checked) => onToggle(checked === true)}
         className="group flex size-6 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
@@ -100,7 +103,7 @@ export function ActionItemRow({
           </Checkbox.Indicator>
         </span>
       </Checkbox.Root> : (
-        <span role="img" aria-label={item.completed ? "Completed" : "Incomplete"}
+        <span role="img" aria-label={item.completed ? t("status.completed") : t("detail.incomplete")}
           className="flex size-6 shrink-0 items-center justify-center">
           <span aria-hidden className={cn("flex size-5 items-center justify-center rounded-full border-[1.5px] border-muted-foreground/70",
             item.completed && "border-primary bg-primary text-primary-foreground")}>
@@ -119,7 +122,7 @@ export function ActionItemRow({
             ) : (
               <UserRound aria-hidden className="size-3 shrink-0" />
             )}
-            <span className="min-w-0 break-words">{assignee?.name ?? "Unassigned"}</span>
+            <span className="min-w-0 break-words">{assignee?.name ?? t("detail.unassigned")}</span>
           </span>
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="h-3 w-px bg-border" />
@@ -130,7 +133,7 @@ export function ActionItemRow({
       </div>
       {onEdit && onDelete && <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconActionButton label={"More actions for " + item.title} tooltip="More actions" className="text-muted-foreground">
+          <IconActionButton label={t("detail.moreActionsFor", { title: item.title })} tooltip={t("list.more")} className="text-muted-foreground">
             <Ellipsis />
           </IconActionButton>
         </DropdownMenuTrigger>
@@ -144,12 +147,12 @@ export function ActionItemRow({
           <DropdownMenuItem onSelect={() => {
             menuActionSelected.current = true;
             onEdit();
-          }}><Pencil /> Edit action item</DropdownMenuItem>
+          }}><Pencil /> {t("detail.editActionItem")}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => {
             menuActionSelected.current = true;
             onDelete();
-          }}><Trash2 /> Delete action item</DropdownMenuItem>
+          }}><Trash2 /> {t("detail.deleteActionItem")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>}
     </article>

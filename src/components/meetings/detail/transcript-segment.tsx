@@ -1,3 +1,4 @@
+import { useLocale } from "@/providers/locale";
 import type { ReactNode } from "react";
 import { CirclePause, CirclePlay } from "lucide-react";
 import { IconActionButton } from "@/components/shared/icon-action-button";
@@ -23,6 +24,7 @@ export function TranscriptSegmentRow({
   onPlayback?: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLocale();
   return (
     <article
       id={id}
@@ -45,17 +47,17 @@ export function TranscriptSegmentRow({
               "rounded px-1 py-0.5 text-xs text-muted-foreground tabular-nums hover:bg-accent",
               state === "playing" && "text-(--assistant-accent)",
             )}
-            aria-label={"Seek to " + timestamp}
+            aria-label={t("detail.seekTo", { time: timestamp })}
             onClick={onSeek}
           >
             {timestamp}
           </button> : <span className="text-xs text-muted-foreground tabular-nums">{timestamp}</span>}
           {onPlayback && <IconActionButton
             label={
-              state === "playing" ? "Pause playback" : "Play from " + timestamp
+              state === "playing" ? t("detail.pausePlayback") : t("detail.playFrom", { time: timestamp })
             }
             tooltip={
-              state === "playing" ? "Pause playback" : "Play from timestamp"
+              state === "playing" ? t("detail.pausePlayback") : t("detail.playFromTimestamp")
             }
             className={cn(
               "size-6 text-muted-foreground",

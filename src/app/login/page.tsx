@@ -1,3 +1,5 @@
+import { requestLocale } from "@/lib/i18n/server";
+import { translator } from "@/lib/i18n/messages";
 import Image from "next/image";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -13,24 +15,25 @@ import { Input } from "@/components/ui/input";
 import logo from "@/app/icon.png";
 import { version } from "../../../package.json";
 
-export const metadata = {
-  title: "Enter Qingzhou",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata() {
+  const t = translator(await requestLocale());
+  return { title: t("login.pageTitle"), robots: { index: false, follow: false } };
+}
 
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
+  const t = translator(await requestLocale());
   const params = await searchParams;
   const next = safeReturnTo(params.next);
   if (validSession((await cookies()).get(accessCookie)?.value)) redirect(next);
   const configured = accessConfigured();
   const message = !configured
-    ? "Access is temporarily unavailable. Please contact the workspace owner."
+    ? t("login.unavailable")
     : params.error === "invalid"
-      ? "Incorrect password. Please try again."
+      ? t("login.invalid")
       : "";
 
   return (
@@ -54,15 +57,15 @@ export default async function LoginPage({
           aria-hidden
         />
         <h1 id="login-title" className="text-2xl font-semibold tracking-tight">
-          Welcome to Qingzhou
+          {t("login.welcome")}
         </h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          Enter the workspace password to continue.
+          {t("login.hint")}
         </p>
         <form action="/api/auth/login" method="post" className="mt-6 space-y-4">
           <input type="hidden" name="next" value={next} />
           <label htmlFor="password" className="grid gap-2 text-sm font-medium">
-            Password
+            {t("login.password")}
             <Input
               id="password"
               name="password"
@@ -73,7 +76,7 @@ export default async function LoginPage({
               autoFocus
               aria-invalid={params.error === "invalid"}
               aria-describedby={message ? "login-message" : undefined}
-              placeholder="Enter password"
+              placeholder={t("login.placeholder")}
               disabled={!configured}
             />
           </label>
@@ -87,12 +90,12 @@ export default async function LoginPage({
             </p>
           )}
           <Button type="submit" className="w-full" disabled={!configured}>
-            Continue
+            {t("login.continue")}
           </Button>
         </form>
         <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
-          <span>Version {version}</span>
-          <time dateTime="2026-12-03">Released Dec 3, 2026</time>
+          <span>{t("login.version", { version })}</span>
+          <time dateTime="2026-12-03">{t("login.release")}</time>
         </footer>
       </section>
     </main>

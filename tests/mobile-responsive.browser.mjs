@@ -103,8 +103,11 @@ try {
     const row = await last.boundingBox(), ask = await button("Ask AI").boundingBox();
     assert(row.y + row.height <= ask.y);
     await button("Ask AI").tap();
-    await page.getByRole("dialog", { name: "AI Assistant" }).waitFor();
+    const assistant = page.getByRole("dialog", { name: "AI Assistant" });
+    await assistant.getByRole("heading", { name: "AI Assistant" }).and(page.locator(":focus")).waitFor();
     await page.keyboard.press("Escape");
+    await assistant.waitFor({ state: "hidden" });
+    await button("Ask AI").and(page.locator(":focus")).waitFor();
     await page.locator("main").evaluate(main => { main.scrollTop = 0; });
     console.log("PASS Meetings layout, staged filters, sort, chips and last row at", width);
   }
@@ -132,6 +135,27 @@ try {
   }
   assert.deepEqual(await snapshot(), baseline);
   console.log("PASS responsive Transcript player, search, speaker, edit and source return");
+
+  await page.goto(base + "/chat?new=1");
+  const input = page.getByRole("textbox", { name: "Message assistant" });
+  const sendMessage = button("Send message");
+  await input.waitFor();
+  for (const [width, height] of [[320, 640], [390, 500], [420, 844]]) {
+    await page.setViewportSize({ width, height });
+    const rect = await sendMessage.boundingBox();
+    assert(rect && rect.y >= 0 && rect.y + rect.height <= height);
+    assert.equal(await page.locator("main").evaluate(main => main.scrollTop), 0);
+  }
+  await input.fill("Candidate confirmation");
+  await input.dispatchEvent("compositionstart", { data: "候选" });
+  await input.press("Enter");
+  await sendMessage.click();
+  assert.deepEqual(await snapshot(), baseline);
+  await input.dispatchEvent("compositionend", { data: "候选" });
+  await sendMessage.click();
+  await page.waitForURL(url => url.pathname.startsWith("/chat/"));
+  await page.getByText("Candidate confirmation", { exact: true }).last().waitFor();
+  console.log("PASS global mobile composer first viewport and explicit send after composition");
 } finally {
   await browser.close();
 }

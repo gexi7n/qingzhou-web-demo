@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, CalendarDays, Copy, Info } from "lucide-react";
 import { ConsultantAvatar } from "@/components/meetings/consultant-avatar";
@@ -36,6 +37,7 @@ export function ConsultantReportDetail({
   notify: (message: string) => void;
   onDocumentAction?: (action: ReportDocumentAction, trigger: HTMLButtonElement | null) => void;
 }) {
+  const { t, locale } = useLocale();
   const consultant = consultants.find(item => item.id === report.consultantId);
   const title = consultantReportTitle(report, consultant?.role);
   const [management, setManagement] = useState<ReportManagementAction>();
@@ -58,7 +60,7 @@ export function ConsultantReportDetail({
 
   function referenceText(id: string, label: string) {
     const source = resolveSource?.(id);
-    return source ? formatPlayback(source.startSeconds) : unavailableTimestamp(label) ?? "Source unavailable";
+    return source ? formatPlayback(source.startSeconds) : unavailableTimestamp(label) ?? t("detail.sourceUnavailable");
   }
 
   function renderSource(id: string, label: string, anchor: CitationOrigin) {
@@ -101,20 +103,20 @@ export function ConsultantReportDetail({
           await navigator.clipboard.writeText(plain);
         }
       } else await navigator.clipboard.writeText(plain);
-      notify("Consultant report copied.");
+      notify(t("detail.consultantReportCopied"));
     } catch {
-      notify("Could not copy the consultant report. Try again.");
+      notify(t("detail.couldNotCopyTheConsultantReportTry"));
     }
   }
 
   return (
-    <article aria-label="Consultant report detail" data-report-document={report.id} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
+    <article aria-label={t("detail.consultantReportDetail")} data-report-document={report.id} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
       <div data-report-toolbar className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-background py-1">
         <Button size="compact" variant="secondary" className={citationActionClass} onClick={onBack}>
-          <ArrowLeft aria-hidden /> Back to insights
+          <ArrowLeft aria-hidden /> {t("detail.backToInsights")}
         </Button>
         <div className="flex items-center gap-1">
-          <IconActionButton label="Copy report" onClick={copyReport}><Copy aria-hidden /></IconActionButton>
+          <IconActionButton label={t("detail.copyReport")} onClick={copyReport}><Copy aria-hidden /></IconActionButton>
           <ConsultantReportMenu title={title} canRename onDocumentAction={onDocumentAction} onManage={(action, trigger) => {
             menuTrigger.current = trigger;
             setManagement(action);
@@ -125,8 +127,8 @@ export function ConsultantReportDetail({
         <div className="flex items-center gap-3">
           <ConsultantAvatar consultantId={report.consultantId} size={48} />
           <div className="min-w-0">
-            <p className="text-sm font-semibold">{consultant?.name ?? "AI Consultant"}</p>
-            {consultant && <p className="text-xs text-muted-foreground">{consultant.role} · AI Consultant</p>}
+            <p className="text-sm font-semibold">{consultant?.name ?? t("consultant.role")}</p>
+            {consultant && <p className="text-xs text-muted-foreground">{consultant.role} {t("detail.aiConsultant")}</p>}
           </div>
         </div>
         <div className="space-y-2">
@@ -135,7 +137,7 @@ export function ConsultantReportDetail({
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <CalendarDays aria-hidden className="size-3.5 shrink-0" />
               <time dateTime={report.createdAt}>
-                {date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · {timeLabel(report.createdAt)}
+                {date.toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" })} · {timeLabel(report.createdAt, locale)}
               </time>
             </p>
           )}
@@ -159,7 +161,7 @@ export function ConsultantReportDetail({
       </div>
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info aria-hidden className="size-3.5 shrink-0" />
-        AI-generated analysis. Review the findings and recommendations in the context of your meeting.
+        {t("detail.aiGeneratedAnalysisReviewTheFindingsAnd")}
       </p>
       {management && (
         <ReportManagementDialog action={management} title={title} close={() => setManagement(undefined)}

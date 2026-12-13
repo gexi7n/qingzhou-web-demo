@@ -1,0 +1,27 @@
+@font-face {
+  font-family: "Qingzhou PoC Noto SC";
+  src: url("/typography-poc/noto-sans-sc-specimen.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+.noto {
+  font-family: var(--font-geist-sans), "Qingzhou PoC Noto SC", system-ui, sans-serif;
+}
+.system {
+  font-family: var(--font-geist-sans), "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+}
+.sheet {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 0 16px 24px;
+  scrollbar-gutter: auto;
+}
+.panel { flex: 0 0 auto; width: max-content; }
+.paper { width: var(--specimen-width); }
+@media (max-width: 600px) {
+  .sheet { flex-direction: column; }
+}
+

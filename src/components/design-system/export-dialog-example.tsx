@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
+
 import { useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { ExportDialog } from "@/components/meetings/detail/export-dialog";
@@ -14,6 +16,7 @@ const buildSections = (ids: string[]) => exportMeetingSections(sharedDemoMeeting
   ids, sharedDemoPersonName, sharedDemoPersonName);
 
 export function ExportDialogExample() {
+  const { t } = useLocale();
   const [scope, setScope] = useState<ExportScope>();
   const trigger = useRef<HTMLButtonElement>(null);
   return (
@@ -22,11 +25,11 @@ export function ExportDialogExample() {
         <Button variant="outline" size="compact" onClick={event => {
           trigger.current = event.currentTarget;
           setScope({ kind: "meeting" });
-        }}><Download /> Meeting export example</Button>
+        }}><Download /> {t("gallery.meetingExportExample")}</Button>
         <Button variant="outline" size="compact" onClick={event => {
           trigger.current = event.currentTarget;
           setScope({ kind: "summary" });
-        }}><Download /> Document export example</Button>
+        }}><Download /> {t("gallery.documentExportExample")}</Button>
       </div>
       <ToastViewport />
       {scope && <ExportDialog scope={scope} meeting={sharedDemoMeeting} parts={parts}

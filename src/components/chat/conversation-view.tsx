@@ -1,315 +1,128 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
-import { ArrowUp, Maximize2 } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { useChatHistory } from "./chat-layout";
+import { ScopeControls } from "./scope-controls";
+import { GlobalMessage } from "./global-message";
+import { ChatComposer } from "./chat-composer";
+import { SuggestedQuestions } from "./chat-content";
+import { allMeetings, resolveScope } from "@/lib/chat-scope";
+import { crossedMeeting, ordinary, originMeeting, singleMeeting } from "@/lib/conversation-identity";
+import { globalReply } from "@/lib/global-reply";
+import { meetingReply } from "@/lib/meeting-reply";
+import { chatPrompts, type ChatPromptId } from "@/lib/i18n/chat-prompts";
+import { useLocale } from "@/providers/locale";
 import { useWorkspace } from "@/providers/workspace";
-import { Button } from "@/components/ui/button";
-import { meetingReply, type MeetingIntent } from "@/lib/meeting-reply";
-import { Input } from "@/components/ui/input";
-import type { ConversationContext, ChatMessage } from "@/types";
-const defaultContext: ConversationContext = {
-  type: "all-meetings",
-  meetingIds: [],
-  collectionIds: [],
-};
-const prompts = [
-  "What were the key decisions from my recent meetings?",
-  "What are my outstanding action items?",
-  "Summarize this week's meetings.",
-];
-export function ConversationView({
-  id,
-  context = defaultContext,
-  onCreated,
-  showExpand = false,
-  meetingIntent,
-  onSummaryProposal,
-  onTranscriptSource,
-}: {
-  id?: string;
-  context?: ConversationContext;
-  onCreated?: (id: string) => void;
-  showExpand?: boolean;
-  meetingIntent?: MeetingIntent;
-  onSummaryProposal?: (document: string) => void;
-  onTranscriptSource?: (meetingId: string, segmentId: string) => boolean;
+import type { Conversation, ConversationContext, ChatMessage } from "@/types";
+
+const prompts = ["suggestion.recentDecisions", "suggestion.outstandingActions", "suggestion.thisWeek"] as const;
+
+export function ConversationView({id, context = allMeetings, draftKey, entry, initialMeeting, onCreated, workspaceInput, list = false}: {
+  id?: string; context?: ConversationContext; draftKey: string; entry: "global" | "list" | "meeting";
+  initialMeeting?: string; onCreated: (id: string) => void;
+  workspaceInput?: RefObject<HTMLTextAreaElement | null>; list?: boolean;
 }) {
+  const { t } = useLocale();
   const { data, ready, update } = useWorkspace();
-  const [active, setActive] = useState(id);
-  const [input, setInput] = useState("");
-  const conversation = data.conversations.find((c) => c.id === active);
-  const taskMeetingId = !meetingIntent && (conversation?.meetingIntent === "refine-summary" ||
-    conversation?.meetingIntent === "clarification") ? conversation.context.meetingIds[0] : undefined;
-  const replyIntent = meetingIntent ?? (conversation?.meetingIntent === "ask" ? "ask" : undefined);
-  const suggested =
-    replyIntent === "refine-summary"
-      ? [
-          "Rewrite as an executive brief",
-          "Make the summary more concise",
-          "Focus on key decisions",
-          "Extract follow-up actions",
-        ]
-      : replyIntent
-        ? [
-            "What were the key decisions?",
-            "What are the follow-up actions?",
-            "Summarize this meeting",
-          ]
-        : prompts;
-  const bottom = useRef<HTMLDivElement>(null);
-  const messages = conversation?.messages ?? [];
+  const { drafts, saveDraft, pendingScopes, saveScope, statuses, setStatuses, timers } = useChatHistory();
+  const localField = useRef<HTMLTextAreaElement>(null);
+  const field = workspaceInput ?? localField;
+  const draft = drafts[id ?? draftKey];
+  const input = draft?.value ?? "";
+  const conversation = data.conversations.find(c => c.id === id);
+  const currentScope = conversation?.context ?? pendingScopes[draftKey] ?? context;
+  const resolved = resolveScope(data, currentScope, new Date());
+  const busy = !!id && statuses[id]?.phase === "generating";
+  const [, setDay] = useState(0);
   useEffect(() => {
-    if (messages.length) bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [messages.length]);
-  function send(text: string) {
-    if (!text.trim() || !ready || taskMeetingId) return;
-    const conversationId = active ?? crypto.randomUUID();
-    const now = new Date().toISOString();
-    update((d) => {
-      const existing = d.conversations.find((c) => c.id === conversationId);
-      const scope = existing?.context ?? context;
-      let meetings = d.meetings.filter((m) =>
-        scope.type === "meeting" || scope.type === "selected-meetings"
-          ? scope.meetingIds.includes(m.id)
-          : scope.type === "collection"
-            ? d.memberships.some(
-                (x) =>
-                  x.meetingId === m.id &&
-                  scope.collectionIds.includes(x.collectionId),
-              )
-            : true,
-      );
-      const scopedMeeting = replyIntent ? meetings[0] : undefined;
-      if (!scopedMeeting && /action|outstanding/i.test(text))
-        meetings = meetings.filter((m) => m.status === "Needs Clarification");
-      if (!scopedMeeting && /week/i.test(text)) {
-        const monday = new Date();
-        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-        monday.setHours(0, 0, 0, 0);
-        meetings = meetings.filter((m) => new Date(m.start) >= monday);
-      }
-      meetings.sort((a, b) => b.start.localeCompare(a.start));
-      const references = meetings.slice(0, 3);
-      const message = (
-        role: "user" | "assistant",
-        content: string,
-      ): ChatMessage => ({
-        id: crypto.randomUUID(),
-        role,
-        content,
-        createdAt: now,
-        contextSnapshot: scope,
-        referencedMeetingIds:
-          role === "assistant" ? references.map((m) => m.id) : [],
-      });
-      const result =
-        scopedMeeting && replyIntent
-          ? meetingReply(scopedMeeting, text, replyIntent)
-          : undefined;
-      const added = [
-        message("user", text.trim()),
-        {
-          ...message(
-            "assistant",
-            result?.content ??
-              (references.length
-                ? references.map((m) => m.title + "\n" + m.summary).join("\n\n")
-                : "No matching meetings in this context."),
-          ),
-          ...result,
-        },
-      ];
-      const next = {
-        ...existing,
-        id: conversationId,
-        title: existing?.title ?? text.trim().slice(0, 80),
-        context: scope,
-        messages: [...(existing?.messages ?? []), ...added],
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-      };
-      return {
-        ...d,
-        conversations: [
-          next,
-          ...d.conversations.filter((c) => c.id !== conversationId),
-        ],
-      };
+    if (!currentScope.timeRange || currentScope.timeRange.type === "all") return;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      const tomorrow = new Date();
+      tomorrow.setHours(24,0,0,0);
+      timer = setTimeout(() => { setDay(day=>day+1); schedule(); }, tomorrow.getTime()-Date.now()+1);
+    }
+    schedule();
+    return () => clearTimeout(timer);
+  }, [currentScope.timeRange]);
+  function confirmScope(next: ConversationContext) {
+    if (!id) saveScope(draftKey, next);
+    else update(d => ({...d, conversations: d.conversations.map(c => c.id === id && ordinary(c)
+      ? {...c, origin: c.origin ?? {entry: "legacy", meetingId: originMeeting(c)}, context: next} : c)}));
+  }
+  const bottom = useRef<HTMLDivElement>(null);
+  const messages = conversation?.messages;
+  useEffect(() => {
+    if (messages?.length) bottom.current?.scrollIntoView({ block: "nearest" });
+  }, [messages?.length]);
+  function send(text: string, promptId?: ChatPromptId) {
+    if (!ready || !text.trim() || (id && timers.current.has(id))) return;
+    const conversationId = id ?? crypto.randomUUID();
+    const now = new Date();
+    let saved = false;
+    update(d => {
+      const existing = d.conversations.find(c => c.id === id);
+      if (id && (!existing || !ordinary(existing))) return d;
+      const requested = existing?.context ?? currentScope;
+      const snapshot = resolveScope(d, requested, now);
+      if (!snapshot.effectiveCount) return d;
+      const allowed = new Set(snapshot.effectiveMeetingIds);
+      const meetings = d.meetings.filter(m => allowed.has(m.id)).sort((a,b) => Date.parse(b.start)-Date.parse(a.start));
+      const origin: NonNullable<Conversation["origin"]> = existing?.origin ?? (existing
+        ? {entry:"legacy", meetingId:originMeeting(existing)} : {entry, meetingId:initialMeeting ?? singleMeeting(requested)});
+      const references = meetings.filter(m => m.summary.trim() && (m.status === "Completed" || m.status === "Needs Clarification")).slice(0,3);
+      const result = globalReply(promptId, text, meetings, d.people, now);
+      const localAsk = origin.meetingId && (!existing || !crossedMeeting(existing,origin.meetingId)) && (entry === "meeting" || existing?.meetingIntent === "ask" || origin.entry === "meeting") &&
+        singleMeeting(requested) === origin.meetingId && meetings.length === 1;
+      const reply = result ?? (localAsk ? meetingReply(meetings[0], promptId ? chatPrompts[promptId] : text, "ask") : undefined);
+      const base = {createdAt:now.toISOString(), contextSnapshot:requested, scopeSnapshot:snapshot};
+      const user: ChatMessage = {...base, id:crypto.randomUUID(), role:"user", content:text.trim(), referencedMeetingIds:[]};
+      const answer: ChatMessage = {...base, id:crypto.randomUUID(), role:"assistant",
+        content:references.map(m => m.title+"\n"+m.summary).join("\n\n") || t("chat.noUsableSummary"), referencedMeetingIds:references.map(m=>m.id), ...reply};
+      const next: Conversation = {...existing, id:conversationId, origin, title:existing?.title ?? text.trim().slice(0,80),
+        context:requested, messages:[...(existing?.messages ?? []),user,answer], createdAt:existing?.createdAt ?? base.createdAt, updatedAt:base.createdAt};
+      saved = true;
+      return {...d, conversations:[next,...d.conversations.filter(c=>c.id!==conversationId)]};
     });
-    setActive(conversationId);
-    setInput("");
-    if (!active) onCreated?.(conversationId);
+    if (!saved) return;
+    saveDraft(id ?? draftKey,"");
+    if (id && statuses[id]) setStatuses(old => {const next={...old}; delete next[id]; return next;});
+    if (!id) { saveScope(draftKey); onCreated(conversationId); }
   }
-  if (ready && active && !conversation)
-    return (
-      <p className="p-4 text-sm text-muted-foreground">
-        Conversation not found.
-      </p>
-    );
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {active && showExpand && (
-        <Button asChild variant="ghost" size="sm" className="mb-2 self-end">
-          <Link href={"/chat/" + active}>
-            <Maximize2 />
-            Open in AI Chats
-          </Link>
-        </Button>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto p-1">
-        {(messages.length === 0 && !taskMeetingId && replyIntent !== "clarification") && (
-          <div className="space-y-4 py-4">
-            <h2 className="text-xl font-semibold">
-              {replyIntent === "refine-summary"
-                ? "Customize the summary"
-                : conversation && !messages.length
-                  ? "No saved messages"
-                  : "What would you like to know?"}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {replyIntent === "refine-summary"
-                ? "Generate a proposed draft and review it before applying."
-                : conversation
-                  ? "This conversation has no saved messages. Start an exchange below."
-                  : replyIntent
-                    ? "Ask about this meeting, its decisions or its next steps."
-                    : "Ask about your meetings, decisions and next steps."}
-            </p>
-            {suggested.map((q) => (
-              <Button
-                key={q}
-                variant="outline"
-                className="h-auto w-full justify-start py-3 text-left font-normal whitespace-normal"
-                disabled={!ready}
-                onClick={() => send(q)}
-              >
-                {q}
-              </Button>
-            ))}
-          </div>
-        )}
-        <div role="log" aria-live="polite" className="space-y-4">
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={
-                m.role === "user"
-                  ? "ml-6 rounded-lg bg-muted p-3 text-sm"
-                  : "whitespace-pre-line p-1 text-sm leading-relaxed"
-              }
-            >
-              <strong className="mb-1 block text-xs text-muted-foreground">
-                {m.role === "user" ? "You" : "Qingzhou"}
-              </strong>
-              {m.summaryProposal ? (
-                <span className="mb-2 block text-xs font-medium text-muted-foreground">
-                  Proposed summary · Demo
-                </span>
-              ) : null}
-              <div className="whitespace-pre-wrap break-words">{m.content}</div>
-              {m.summaryProposal && onSummaryProposal && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => onSummaryProposal(m.summaryProposal!)}
-                >
-                  Apply proposed summary
-                </Button>
-              )}
-              {m.referencedSegments?.length ? (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {m.referencedSegments.map((ref, index) => (
-                    <Link
-                      className="text-xs underline underline-offset-2"
-                      key={ref.segmentId}
-                      href={
-                        "/meetings/" +
-                        ref.meetingId +
-                        "?tab=transcript&source=" +
-                        ref.segmentId
-                      }
-                      onNavigate={(event) => {
-                        if (onTranscriptSource?.(ref.meetingId, ref.segmentId))
-                          event.preventDefault();
-                      }}
-                    >
-                      Transcript source {index + 1}
-                    </Link>
-                  ))}
-                </div>
-              ) : null}
-              {m.referencedMeetingIds.length > 0 &&
-                !m.referencedSegments?.length && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {m.referencedMeetingIds.map((ref) => datalink(ref))}
-                  </div>
-                )}
-            </div>
-          ))}
-        </div>
-        <div ref={bottom} />
+  if (!list && !id && entry === "list" && !pendingScopes[draftKey]) {
+    return <p className="p-4 text-sm">{t("chat.expiredScope")}</p>;
+  }
+  if (ready && id && !conversation) return <p className="p-4 text-sm">{t("chat.notFound")}</p>;
+  if (conversation && !ordinary(conversation)) return <div className="p-4 text-sm">{t("chat.continueInMeeting")}{" "}
+    {data.meetings.some(m=>m.id===conversation.context.meetingIds[0]) &&
+      <Link className="underline" href={"/meetings/"+conversation.context.meetingIds[0]}>{t("chat.openMeeting")}</Link>}</div>;
+  const composer = <ChatComposer workspace input={field} value={input} onChange={value=>saveDraft(id ?? draftKey,value)}
+    onSend={()=>send(input,draft?.promptId)} disabled={!ready || busy || !resolved.effectiveCount}
+    controls={<ScopeControls data={data} context={currentScope} snapshot={resolved} change={confirmScope}/>}
+    notice={ready && !resolved.effectiveCount ? t("scope.empty") : undefined}
+    context={currentScope.type === "meeting" ? "ask" : currentScope.type} placeholder={t("chat.workspaceInput")} />;
+  const suggestions = <SuggestedQuestions questions={prompts} onChoose={(text, promptId) => {
+    if (list) { send(text,promptId); return; }
+    saveDraft(id ?? draftKey, input ? input+"\n"+text : text, input ? undefined : promptId);
+    field.current?.focus({preventScroll:true});
+  }}/>;
+  if (!id) return <div className={list ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col md:justify-center"}>
+    <div className={list ? "min-h-0 flex-1 space-y-3 overflow-y-auto py-4" : "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-4 text-center md:contents"}>
+      <div className="space-y-2 py-2">
+        {!list && <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-ai-soft-bg text-ai-soft-foreground"><Sparkles aria-hidden className="size-6"/></span>}
+        <h2 className="text-xl font-semibold">{t(list ? "chat.welcome" : "chat.newGreeting")}</h2>
+        <p className="text-sm text-muted-foreground">{t(list ? "chat.workspaceHint" : "chat.newHint")}</p>
       </div>
-      {taskMeetingId ? (
-        <div className="mt-4 border-t pt-4 text-sm text-muted-foreground">
-          Continue this task in the meeting’s AI Assistant.{" "}
-          <Link href={"/meetings/" + taskMeetingId} className="underline underline-offset-2">Open meeting</Link>
-        </div>
-      ) : <form
-        className="mt-4 flex gap-2 border-t pt-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(input);
-        }}
-      >
-        {replyIntent ? (
-          <textarea
-            aria-label="Message assistant"
-            className="min-w-0 flex-1 resize-y rounded-md border border-input bg-background p-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring"
-            rows={2}
-            placeholder="Ask about this meeting…"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing &&
-                event.keyCode !== 229
-              ) {
-                event.preventDefault();
-                send(input);
-              }
-            }}
-          />
-        ) : (
-          <Input
-            aria-label="Message assistant"
-            placeholder="Ask about your meetings…"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-          />
-        )}
-        <Button
-          size="icon"
-          disabled={!ready || !input.trim()}
-          aria-label="Send message"
-        >
-          <ArrowUp />
-        </Button>
-      </form>}
+      <div className={list ? "grid gap-2" : "grid gap-2 md:order-2 md:mt-4 md:max-h-[40%] md:overflow-y-auto"}>{suggestions}</div>
     </div>
-  );
-  function datalink(ref: string) {
-    const m = data.meetings.find((m) => m.id === ref);
-    return m ? (
-      <Link
-        key={ref}
-        href={"/meetings/" + ref}
-        className="text-xs underline underline-offset-2"
-      >
-        {m.title}
-      </Link>
-    ) : null;
-  }
+    {composer}
+  </div>;
+  return <div className="flex min-h-0 flex-1 flex-col">
+    <div data-chat-messages className="min-h-0 flex-1 overflow-y-auto p-1">
+      <div role="log" aria-live="polite" className="space-y-4">{messages?.map(message=>
+        <GlobalMessage key={message.id} message={message} conversationId={id} list={list}/>)}</div>
+      <div ref={bottom}/>
+    </div>{composer}
+  </div>;
 }

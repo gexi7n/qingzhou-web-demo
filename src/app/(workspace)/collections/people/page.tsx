@@ -1,4 +1,2 @@
-import { AssociationList } from "@/components/collections/collections-page";
-export default function Page() {
-  return <AssociationList kind="people" />;
-}
+import { PeopleDirectory } from "@/components/collections/people";
+export default function Page() { return <PeopleDirectory/>; }

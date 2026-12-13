@@ -1,11 +1,13 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useMemo, useState, type ReactNode } from "react";
 import { getMarkRange, type Editor, type JSONContent } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, NodeViewWrapper, useEditor, type ReactNodeViewProps } from "@tiptap/react";
 import { Pencil } from "lucide-react";
 import { SourceCitation } from "@/components/meetings/detail/source-citation";
+import { citationHasCaption } from "@/lib/meeting-detail";
 import { isModShortcut } from "@/lib/keyboard-shortcuts";
 import { DocumentFormattingToolbar, formattingMenuKey, restoreDocumentFocus, selectionContainsReference } from "./document-formatting-toolbar";
 import { DocumentLinkEditor, type LinkSelection } from "./document-link-editor";
@@ -17,16 +19,17 @@ import { citationClipboardPlugin, citationClipboardRule, type CitationContext } 
 function ReferenceView({ node, selected, extension }: ReactNodeViewProps) {
   const reference = node.attrs as DocumentReference;
   const context = extension.options.citationContext as CitationContext;
+  const startSeconds = context.timestamp(reference.href);
   return (
     <NodeViewWrapper as="span" contentEditable={false} data-document-reference="">
       {isTranscriptReference(reference.href) ? (
         <>
-          {reference.label}{" "}
+          {citationHasCaption(reference.label, startSeconds) && <>{reference.label}{" "}</>}
           <SourceCitation
             mode="editing"
             label={reference.label}
             selected={selected}
-            startSeconds={context.timestamp(reference.href)}
+            startSeconds={startSeconds}
           />
         </>
       ) : <span className="underline underline-offset-4">{reference.label}</span>}
@@ -51,6 +54,7 @@ export function DocumentEditor({
   onCancel: () => void;
   onSave: (markdown: string) => string | null;
 }) {
+  const { t } = useLocale();
   const [status, setStatus] = useState({ dirty: false, hasContent: false });
   const [linkSelection, setLinkSelection] = useState<LinkSelection | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +139,7 @@ export function DocumentEditor({
         class: documentTypography + " outline-none caret-foreground",
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Summary document",
+        "aria-label": t("detail.summaryDocument"),
       },
     },
     onCreate({ editor }) {
@@ -154,7 +158,7 @@ export function DocumentEditor({
     if (!editor || !status.dirty || !status.hasContent) return;
     const markdown = serializeDocument(editor.state.doc);
     if (!markdown?.trim()) {
-      setError("These edits could not be saved in the existing Markdown format. Your draft is still open.");
+      setError(t("detail.theseEditsCouldNotBeSavedIn"));
       return;
     }
     setError(onSave(markdown));
@@ -172,14 +176,14 @@ export function DocumentEditor({
         }
       }}
     >
-      <div role="group" aria-label="Summary editing toolbar" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-background py-1">
+      <div role="group" aria-label={t("detail.summaryEditingToolbar")} className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-background py-1">
         <span className="flex items-center gap-2 text-sm font-medium group-has-[.tiptap:focus-visible]/summary-draft:underline group-has-[.tiptap:focus-visible]/summary-draft:underline-offset-4">
           <Pencil aria-hidden className="size-4 text-muted-foreground" />
-          Editing summary
+          {t("detail.editingSummary")}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button type="button" variant="ghost" size="compact" onClick={onCancel}>Cancel</Button>
-          <Button type="button" size="compact" onClick={save} disabled={!editor || !status.dirty || !status.hasContent}>Save changes</Button>
+          <Button type="button" variant="ghost" size="compact" onClick={onCancel}>{t("common.cancel")}</Button>
+          <Button type="button" size="compact" onClick={save} disabled={!editor || !status.dirty || !status.hasContent}>{t("list.save")}</Button>
         </div>
       </div>
       <div className="space-y-5">
@@ -202,7 +206,7 @@ export function DocumentEditor({
               )}
             </>
           )
-          : <p role="status" className="text-sm text-muted-foreground">Loading summary editor…</p>}
+          : <p role="status" className="text-sm text-muted-foreground">{t("detail.loadingSummaryEditor")}</p>}
       </div>
     </div>
   );

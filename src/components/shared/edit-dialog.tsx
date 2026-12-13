@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useLocale } from "@/providers/locale";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -29,6 +30,7 @@ export function EditDialog({
   action,
   onSave,
   close,
+  onCloseAutoFocus,
 }: {
   title: string;
   description: string;
@@ -37,11 +39,14 @@ export function EditDialog({
   action: string;
   onSave: (value: string) => void;
   close: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
+  const { t } = useLocale();
   const [value, setValue] = useState(initial);
+  const submitted = useRef(false);
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -49,7 +54,8 @@ export function EditDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (value.trim()) {
+            if (value.trim() && !submitted.current) {
+              submitted.current = true;
               onSave(value.trim());
               close();
             }
@@ -66,7 +72,7 @@ export function EditDialog({
           </label>
           <DialogFooter className="mt-6">
             <Button type="button" variant="outline" onClick={close}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button disabled={!value.trim()}>{action}</Button>
           </DialogFooter>
@@ -81,22 +87,25 @@ export function ConfirmDialog({
   action,
   onConfirm,
   close,
+  onCloseAutoFocus,
 }: {
   title: string;
   description: string;
   action: string;
   onConfirm: () => void;
   close: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
+  const { t } = useLocale();
   return (
     <AlertDialog open onOpenChange={(open) => !open && close()}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={onConfirm}>
             {action}
           </AlertDialogAction>

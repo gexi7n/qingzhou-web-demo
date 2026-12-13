@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
 import { useEffect, useState } from "react";
 import { ChevronDown, Info, Pause, Play } from "lucide-react";
 import { Slider } from "radix-ui";
@@ -21,7 +22,7 @@ import {
 } from "@/components/ui/tooltip";
 import { formatPlayback } from "@/lib/meeting-detail";
 
-const demoDescription = "Simulated playback. No audio track is available.";
+
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 // Tabler Icons (MIT), Copyright (c) 2020-2026 Paweł Kuna.
@@ -50,9 +51,10 @@ function SeekButton({
   disabled: boolean;
   onClick: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <IconActionButton
-      label={direction + " 15 seconds"}
+      label={direction === "Rewind" ? t("detail.rewind15Seconds") : t("detail.forward15Seconds")}
       className="text-foreground @max-md:size-10"
       disabled={disabled}
       onClick={onClick}
@@ -122,6 +124,7 @@ export function CompactAudioPlayer({
   controller: ReturnType<typeof useSimulatedPlayback>;
   showDemoInfo?: boolean;
 }) {
+  const { t } = useLocale();
   const { playback, speed, setSpeed, play, pause } = controller;
   const elapsedLabel = formatPlayback(position);
   const durationLabel = formatPlayback(duration);
@@ -129,7 +132,7 @@ export function CompactAudioPlayer({
 
   return (
     <section
-      aria-label="Demo playback simulation"
+      aria-label={t("detail.demoPlaybackSimulation")}
       className="@container rounded-lg bg-muted px-3 py-2.5"
     >
       <div className="flex min-h-10 flex-wrap items-center gap-2 @max-md:grid @max-md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @max-md:gap-x-0 @max-md:gap-y-0">
@@ -144,7 +147,7 @@ export function CompactAudioPlayer({
             size="icon"
             className="rounded-full @max-md:size-11"
             disabled={!duration}
-            aria-label={playback ? "Pause simulation" : "Play simulation"}
+            aria-label={playback ? t("detail.pauseSimulation") : t("detail.playSimulation")}
             onClick={() => (playback ? pause() : play())}
           >
             {playback ? (
@@ -179,8 +182,8 @@ export function CompactAudioPlayer({
               <Slider.Range className="absolute h-full rounded-full bg-primary" />
             </Slider.Track>
             <Slider.Thumb
-              aria-label="Playback position"
-              aria-valuetext={elapsedLabel + " of " + durationLabel}
+              aria-label={t("detail.playbackPosition")}
+              aria-valuetext={t("detail.audioPosition", { elapsed: elapsedLabel, duration: durationLabel })}
               className="block size-3 rounded-full bg-primary outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted"
             />
           </Slider.Root>
@@ -200,7 +203,7 @@ export function CompactAudioPlayer({
                 type="button"
                 variant="ghost"
                 size="compact"
-                aria-label={`Playback speed: ${speed}×`}
+                aria-label={t("detail.audioSpeed", { speed })}
                 className="@max-md:col-start-3 @max-md:row-start-3 @max-md:h-10 @max-md:w-14 @max-md:justify-self-end w-[72px] shrink-0 gap-1 px-2 tabular-nums has-[>svg]:px-2"
               >
                 <span className="flex-1 text-center">{speed}×</span>
@@ -223,13 +226,13 @@ export function CompactAudioPlayer({
           {showDemoInfo && (
             <Popover>
               <PopoverTrigger asChild>
-                <Button type="button" variant="ghost" size="compact" aria-label="Demo playback information"
+                <Button type="button" variant="ghost" size="compact" aria-label={t("detail.demoPlaybackInformation")}
                   className="col-start-1 row-start-3 h-10 justify-self-start gap-1 px-1 text-xs text-muted-foreground has-[>svg]:px-1 @md:hidden">
-                  <span className="@max-2xs:sr-only">Demo</span><Info className="size-4" />
+                  <span className="@max-2xs:sr-only">{t("detail.demo")}</span><Info className="size-4" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="start" collisionPadding={12} aria-label="Demo playback information" className="w-56 text-sm">
-                {demoDescription}
+              <PopoverContent align="start" collisionPadding={12} aria-label={t("detail.demoPlaybackInformation")} className="w-56 text-sm">
+                {t("detail.simulatedPlaybackNoAudioTrackIsAvailable")}
               </PopoverContent>
             </Popover>
           )}
@@ -240,15 +243,15 @@ export function CompactAudioPlayer({
                   type="button"
                   variant="ghost"
                   size="compact"
-                  aria-label="Demo playback information"
+                  aria-label={t("detail.demoPlaybackInformation")}
                   className="@max-md:hidden px-1.5 text-xs text-muted-foreground has-[>svg]:px-1.5"
                 >
-                  Demo
+                  {t("detail.demo")}
                   <Info className="size-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                {demoDescription}
+                {t("detail.simulatedPlaybackNoAudioTrackIsAvailable")}
               </TooltipContent>
             </Tooltip>
           )}

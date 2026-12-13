@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/providers/locale";
+
 import { useId, useState } from "react";
 import { Check, ChevronDown, Minus } from "lucide-react";
 import { Checkbox } from "radix-ui";
@@ -9,7 +11,20 @@ import { cn } from "@/lib/utils";
 export type ShareItem = { id: string; label: string; content: string };
 export type LinkAccess = "restricted" | "anyone";
 
-const accessLabels = { restricted: "Restricted", anyone: "Anyone with the link" } satisfies Record<LinkAccess, string>;
+const sectionLabelKeys = {
+  "summary": "meeting.summary",
+  "actions": "meeting.actionItems",
+  "health": "meeting.health",
+  "transcript": "meeting.transcript",
+  "reports": "consultant.reports",
+  "insights": "meeting.insights"
+} as const;
+
+export function shareSectionLabel(item: Pick<ShareItem, "id" | "label">, t: ReturnType<typeof useLocale>["t"]) {
+  return Object.hasOwn(sectionLabelKeys, item.id) ? t(sectionLabelKeys[item.id as keyof typeof sectionLabelKeys]) : item.label;
+}
+
+const accessLabels = { restricted: "share.restricted", anyone: "share.anyoneWithTheLink" } as const satisfies Record<LinkAccess, string>;
 
 export function SelectionCheckbox({ checked, disabled, onChange }: {
   checked: boolean | "indeterminate";
@@ -36,13 +51,14 @@ function ContentOption({ item, checked, onChange, fullRowHover = false }: {
   onChange: (checked: boolean) => void;
   fullRowHover?: boolean;
 }) {
+  const { t } = useLocale();
   const disabled = !item.content;
   return (
     <label className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-2 text-sm has-enabled:cursor-pointer",
       !fullRowHover && "has-enabled:hover:bg-muted")}>
       <SelectionCheckbox checked={checked} disabled={disabled} onChange={onChange} />
-      <span className={disabled ? "min-w-0 break-words text-muted-foreground" : "min-w-0 break-words"}>{item.label}</span>
-      {disabled && <span className="ml-auto shrink-0 text-xs text-muted-foreground">Unavailable</span>}
+      <span className={disabled ? "min-w-0 break-words text-muted-foreground" : "min-w-0 break-words"}>{shareSectionLabel(item, t)}</span>
+      {disabled && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{t("export.unavailable")}</span>}
     </label>
   );
 }
@@ -53,6 +69,7 @@ export function ReportContentSelector({ label, reports, selected, onChange }: {
   selected: string[];
   onChange: (ids: string[], checked: boolean) => void;
 }) {
+  const { t } = useLocale();
   const [expanded, setExpanded] = useState(false);
   const reportOptionsId = useId();
   const available = reports.filter(report => report.content).map(report => report.id);
@@ -64,7 +81,7 @@ export function ReportContentSelector({ label, reports, selected, onChange }: {
         <ContentOption item={{ id: "reports", label, content: available.length ? "available" : "" }}
           checked={checked} onChange={value => onChange(available, value)} fullRowHover />
         {reports.length > 0 && (
-          <Button type="button" size="icon-sm" variant="ghost" aria-label={expanded ? "Hide reports" : "Choose specific reports"}
+          <Button type="button" size="icon-sm" variant="ghost" aria-label={expanded ? t("share.hideReports") : t("share.chooseSpecificReports")}
             className="text-muted-foreground hover:bg-transparent dark:hover:bg-transparent"
             aria-controls={reportOptionsId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             <ChevronDown aria-hidden className={cn("size-4", expanded && "rotate-180")} />
@@ -103,6 +120,7 @@ export function LinkAccessSelector({ label, value, onChange }: {
   value: LinkAccess;
   onChange: (access: LinkAccess) => void;
 }) {
+  const { t } = useLocale();
   return (
     <label className="grid gap-2 text-sm font-medium">
       {label}
@@ -110,7 +128,7 @@ export function LinkAccessSelector({ label, value, onChange }: {
         <select value={value}
           onChange={event => onChange(event.target.value === "anyone" ? "anyone" : "restricted")}
           className="h-9 w-full appearance-none rounded-md border border-input bg-background pr-10 pl-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {Object.entries(accessLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          {Object.entries(accessLabels).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
         </select>
         <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
       </span>

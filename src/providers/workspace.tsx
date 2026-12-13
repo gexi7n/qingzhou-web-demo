@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useState,
   useCallback,
   useRef,
@@ -12,20 +13,23 @@ import {
   migrateWorkspace,
   uniqueMemberships,
 } from "@/lib/workspace-model";
+import { withChineseReview } from "@/data/chinese-design-review";
 import type { WorkspaceV2 } from "@/types";
+import { useLocale } from "./locale";
+import { translate } from "@/lib/i18n/messages";
 import { ToastProvider, ToastViewport, useToast } from "./toast";
 
 const key = "qingzhou.workspace.v1";
-function read(persistMigration = true): { data: WorkspaceV2; persist: boolean; warning?: string } {
+function read(persistMigration = true): { data: WorkspaceV2; persist: boolean; warning?: "storage.unavailable" | "storage.unreadable" } {
   let stored: string | null;
   try {
     stored = localStorage.getItem(key);
   } catch {
     return {
-      data: createDemo(),
+      data: withChineseReview(createDemo()),
       persist: false,
       warning:
-        "Browser storage is unavailable. Changes will last for this session.",
+        "storage.unavailable",
     };
   }
   try {
@@ -37,7 +41,7 @@ function read(persistMigration = true): { data: WorkspaceV2; persist: boolean; w
     ) {
       throw new Error("Invalid workspace");
     }
-    const data = stored ? migrateWorkspace(raw) : createDemo();
+    const data = withChineseReview(stored ? migrateWorkspace(raw) : createDemo());
     try {
       const serialized = JSON.stringify(data);
       if (persistMigration && serialized !== stored) localStorage.setItem(key, serialized);
@@ -46,16 +50,16 @@ function read(persistMigration = true): { data: WorkspaceV2; persist: boolean; w
         data,
         persist: false,
         warning:
-          "Browser storage is unavailable. Changes will last for this session.",
+          "storage.unavailable",
       };
     }
     return { data, persist: true };
   } catch {
     return {
-      data: createDemo(),
+      data: withChineseReview(createDemo()),
       persist: false,
       warning:
-        "Saved data could not be read. The original data is preserved. Changes will last for this session.",
+        "storage.unreadable",
     };
   }
 }
@@ -89,6 +93,10 @@ function WorkspaceStoreProvider({ children }: { children: React.ReactNode }) {
   );
   const [ready, setReady] = useState(false);
   const notify = useToast();
+  const { locale } = useLocale();
+  const warnOnLoad = useEffectEvent((key: "storage.unavailable" | "storage.unreadable") => {
+    notify(translate(locale, key));
+  });
   const current = useRef(data);
   const canPersist = useRef(false);
   useEffect(() => {
@@ -96,7 +104,7 @@ function WorkspaceStoreProvider({ children }: { children: React.ReactNode }) {
       const loaded = read();
       current.current = loaded.data;
       canPersist.current = loaded.persist;
-      if (loaded.warning) notify(loaded.warning);
+      if (loaded.warning) warnOnLoad(loaded.warning);
       setData(current.current);
       setReady(true);
     };
@@ -134,14 +142,12 @@ function WorkspaceStoreProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (error) {
         if (requirePersistence) throw error;
-        notify(
-          "Browser storage is unavailable. Changes will last for this session.",
-        );
+        notify(translate(locale, "storage.unavailable"));
       }
       current.current = next;
       setData(next);
     },
-    [notify],
+    [locale, notify],
   );
   return (
     <Context.Provider
@@ -149,7 +155,7 @@ function WorkspaceStoreProvider({ children }: { children: React.ReactNode }) {
         data,
         ready,
         update,
-        reset: () => update(() => createDemo(), { replaceStored: true }),
+        reset: () => update(() => withChineseReview(createDemo()), { replaceStored: true }),
         notify,
       }}
     >

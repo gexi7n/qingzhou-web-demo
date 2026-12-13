@@ -4,5 +4,6 @@ export default async function Page({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  return <MeetingsPage personId={(await params).id} />;
+  const {id}=await params;
+  return <MeetingsPage key={id} personId={id} />;
 }

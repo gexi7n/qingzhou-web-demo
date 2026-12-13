@@ -1,14 +1,19 @@
 "use client";
 
+import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
+import { useLocale } from "@/providers/locale";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useHistoryManagement } from "@/components/chat/history-management";
+import { Input } from "@/components/ui/input";
+import { useWorkspace } from "@/providers/workspace";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { History, Maximize2, SquarePen, X } from "lucide-react";
+import { Ellipsis, History, Maximize2, SquarePen, X } from "lucide-react";
 import { IconActionButton } from "@/components/shared/icon-action-button";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { MeetingIntent } from "@/lib/meeting-reply";
@@ -76,15 +81,15 @@ type AssistantLayout = ReturnType<typeof useMeetingAssistantLayout>;
 
 export type AssistantContext = MeetingIntent | "legacy";
 
-const intentLabels: Record<AssistantContext, string> = {
-  ask: "Ask AI",
-  "refine-summary": "Refine summary",
-  clarification: "Clarification",
-  legacy: "Previous conversations",
-};
+const intentLabels = {
+  ask: "assistant.askAI",
+  "refine-summary": "assistant.refineSummary",
+  clarification: "clarification.context",
+  legacy: "assistant.previous",
+} as const satisfies Record<AssistantContext, string>;
 
 export function MeetingAssistantPanel({
-  open, onClose, heading, meeting, intent, layout, conversations, onSelectChat, onNewChat, conversationHref, children,
+  open, onClose, heading, meeting, intent, layout, conversations, onSelectChat, onNewChat, onDeleted, previewHistory, conversationHref, onExpand, expandBusy, children,
 }: {
   open: boolean;
   onClose: () => void;
@@ -92,12 +97,18 @@ export function MeetingAssistantPanel({
   meeting: { id: string; title: string };
   intent: AssistantContext;
   layout: AssistantLayout;
-  conversations?: ReadonlyArray<{ id: string; title: string; meetingIntent?: MeetingIntent }>;
+  conversations?: ReadonlyArray<{ id: string; title: string; cross?: boolean; meetingIntent?: MeetingIntent }>;
   onSelectChat?: (id: string) => void;
+  onDeleted?: (id:string)=>void;
+  previewHistory?: boolean;
   onNewChat?: () => void;
   conversationHref?: string;
+  onExpand?: () => void;
+  expandBusy?: boolean;
   children: ReactNode;
 }) {
+  const keyboardInset = useKeyboardInset();
+  const { t } = useLocale();
   const drag = useRef<{ pointer: number; origin: number; width: number } | null>(null);
   const paneId = useId();
   const { docked, width, maximum, applyWidth, cancelResize } = layout;
@@ -113,54 +124,33 @@ export function MeetingAssistantPanel({
       <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
         <div className="min-w-0">
           <Title ref={heading} tabIndex={-1} className="text-sm font-semibold">
-            AI Assistant
+            {t("assistant.title")}
           </Title>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">{intentLabels[intent]}</p>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">{t(intentLabels[intent])}</p>
           {!docked && (
             <SheetDescription className="sr-only">
-              {intentLabels[intent]} · {meeting.title}
+              {t(intentLabels[intent])} · {meeting.title}
             </SheetDescription>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          {conversations && onSelectChat && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <IconActionButton label="Chat history"><History aria-hidden /></IconActionButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-[min(24rem,70dvh)] w-60 overflow-y-auto">
-                {conversations.length ? (Object.keys(intentLabels) as AssistantContext[]).map(type => {
-                  const chats = conversations.filter(chat => (chat.meetingIntent ?? "legacy") === type);
-                  if (!chats.length) return null;
-                  return (
-                    <DropdownMenuGroup key={type} aria-label={intentLabels[type]}>
-                      <DropdownMenuLabel>{intentLabels[type]}</DropdownMenuLabel>
-                      {chats.map(chat => (
-                        <DropdownMenuItem key={chat.id} onSelect={() => onSelectChat(chat.id)}>
-                          <span className="min-w-0 truncate">{chat.title}</span>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  );
-                }) : <DropdownMenuItem disabled>No chats for this meeting</DropdownMenuItem>}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+          {conversations && onSelectChat && (previewHistory ? <HistoryMenu rows={conversations} onSelectChat={onSelectChat}/> : <PanelHistory rows={conversations} onSelectChat={onSelectChat} onDeleted={onDeleted}/> )}
           {intent === "ask" && onNewChat && (
-            <IconActionButton label="New chat" onClick={onNewChat}><SquarePen aria-hidden /></IconActionButton>
+            <IconActionButton label={t("assistant.newChat")} onClick={onNewChat}><SquarePen aria-hidden /></IconActionButton>
           )}
+          {intent === "ask" && expandBusy && <IconActionButton label={t("chat.expand")} disabled><Maximize2/></IconActionButton>}
           {intent === "ask" && conversationHref && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button asChild variant="ghost" size="icon-sm">
-                  <Link href={conversationHref} aria-label="Open in AI Chats"><Maximize2 aria-hidden className="size-4" /></Link>
+                  <Link href={conversationHref} onNavigate={onExpand} aria-label={t("chat.expand")}><Maximize2 aria-hidden className="size-4" /></Link>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Open in AI Chats</TooltipContent>
+              <TooltipContent>{t("chat.expand")}</TooltipContent>
             </Tooltip>
           )}
           <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
-          <IconActionButton label="Close assistant" onClick={onClose}><X aria-hidden /></IconActionButton>
+          <IconActionButton label={t("assistant.close")} onClick={onClose}><X aria-hidden /></IconActionButton>
         </div>
       </header>
       {children}
@@ -171,12 +161,12 @@ export function MeetingAssistantPanel({
   if (docked) {
     return (
       <aside
-        aria-label="Meeting AI Assistant"
+        aria-label={t("assistant.panel")}
         {...context}
         className="relative flex min-h-0 min-w-0 shrink-0 flex-col border-l bg-background"
         style={{ width }}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+          if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.stopPropagation();
             onClose();
           }
@@ -184,7 +174,7 @@ export function MeetingAssistantPanel({
       >
         <div
           role="separator"
-          aria-label="Resize assistant panel"
+          aria-label={t("assistant.resize")}
           aria-orientation="vertical"
           aria-controls={paneId}
           aria-valuemin={minWidth}
@@ -231,10 +221,14 @@ export function MeetingAssistantPanel({
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <SheetContent
-        aria-label="Meeting AI Assistant"
+        aria-label={t("assistant.panel")}
         {...context}
         showCloseButton={false}
+        style={keyboardInset ? { bottom: keyboardInset, height: "auto" } : undefined}
         className="min-h-0 w-full gap-0 shadow-none sm:max-w-[420px]"
+        onEscapeKeyDown={(event) => {
+          if (event.isComposing || event.keyCode === 229) event.preventDefault();
+        }}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           heading.current?.focus({ preventScroll: true });
@@ -245,4 +239,52 @@ export function MeetingAssistantPanel({
       </SheetContent>
     </Sheet>
   );
+}
+
+
+type HistoryProps = {
+  rows: ReadonlyArray<{id:string;title:string;cross?:boolean;meetingIntent?:MeetingIntent}>;
+  onSelectChat:(id:string)=>void;
+};
+export function PanelHistory({rows,onSelectChat,onDeleted}: HistoryProps & {onDeleted?:(id:string)=>void}) {
+  const {data}=useWorkspace();
+  const {setEdit,setRemove,dialogs}=useHistoryManagement(id=>onDeleted?.(id));
+  return <><HistoryMenu rows={rows} onSelectChat={onSelectChat} manage={(id,action)=>{
+    const row=data.conversations.find(c=>c.id===id);
+    if(row) (action==="rename" ? setEdit : setRemove)(row);
+  }}/>{dialogs}</>;
+}
+function HistoryMenu({rows,onSelectChat,manage}:HistoryProps & {manage?:(id:string, action:"rename"|"delete")=>void}) {
+  const {t}=useLocale();
+  const [query,setQuery]=useState("");
+  const conversations=rows.filter(row=>row.title.toLowerCase().includes(query.trim().toLowerCase()));
+  return <>
+            <DropdownMenu modal={false} onOpenChange={open=>{if(open)setQuery("");}}>
+              <DropdownMenuTrigger asChild>
+                <IconActionButton label={t("assistant.history")}><History aria-hidden /></IconActionButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-[min(24rem,70dvh)] w-60 overflow-y-auto">
+                <div className="p-1"><Input aria-label={t("chat.search")} placeholder={t("chat.searchHint")} value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key.length===1)e.stopPropagation();}} /></div>
+                {conversations.length ? (Object.keys(intentLabels) as AssistantContext[]).map(type => {
+                  const chats = conversations.filter(chat => (chat.meetingIntent ?? "legacy") === type);
+                  if (!chats.length) return null;
+                  return (
+                    <DropdownMenuGroup key={type} aria-label={t(intentLabels[type])}>
+                      <DropdownMenuLabel>{t(intentLabels[type])}</DropdownMenuLabel>
+                      {chats.map(chat => (
+                        <div className="flex items-center" key={chat.id}><DropdownMenuItem title={chat.title} className="min-w-0 flex-1" onSelect={() => onSelectChat(chat.id)}>
+                          <span className="min-w-0 truncate">{chat.title}{chat.cross && <small className="block truncate text-muted-foreground">{t("chat.crossMeeting")}</small>}</span>
+                        </DropdownMenuItem>
+                        {manage && chat.meetingIntent === "ask" && <DropdownMenuSub><DropdownMenuSubTrigger aria-label={t("detail.moreActionsFor",{title:chat.title})} className="shrink-0 px-2"><Ellipsis className="size-4"/></DropdownMenuSubTrigger><DropdownMenuSubContent>
+                          <DropdownMenuItem onSelect={()=>manage(chat.id,"rename")}>{t("chat.rename")}</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={()=>manage(chat.id,"delete")}>{t("chat.delete")}</DropdownMenuItem>
+                        </DropdownMenuSubContent></DropdownMenuSub>}</div>
+                      ))}
+                    </DropdownMenuGroup>
+                  );
+                }) : <DropdownMenuItem disabled>{t("assistant.noHistory")}</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+</>;
 }
