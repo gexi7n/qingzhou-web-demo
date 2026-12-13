@@ -6,12 +6,12 @@ import { resolveScope } from "@/lib/chat-scope";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { FolderClosed, Grid2X2, List, Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
+import { ArrowDownWideNarrow, FolderClosed, Grid2X2, List, Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-layout";
 import { FavoriteIcon } from "@/components/shared/favorite-button";
 import { IconActionButton } from "@/components/shared/icon-action-button";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ToolbarChoice, ToolbarSearch } from "@/components/meetings/meetings-toolbar";
 import { useWorkspace } from "@/providers/workspace";
 import { EditDialog, ConfirmDialog } from "@/components/shared/edit-dialog";
 import type { Collection } from "@/types";
@@ -72,16 +72,7 @@ export function CollectionsPage() {
           <h2 className="mb-3 text-sm font-medium">
             {t("collections.myCollections")} {data.collections.length}
           </h2>
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <Input aria-label={t("collections.searchCollections")} placeholder={t("collections.searchCollectionsPlaceholder")} value={query} onChange={e=>setQuery(e.target.value)} className="w-full @min-[640px]/collections:w-64" />
-            {query && <Button variant="ghost" size="sm" onClick={()=>setQuery("")}>{t("list.clearSearch")}</Button>}
-            <label className="flex items-center gap-2 text-sm">{t("collections.sort")}<select className="rounded-md border bg-background p-2" value={sort} onChange={e=>setSort(e.target.value as typeof sort)}>
-              {(["latest","name","count"] as const).map(key=><option key={key} value={key}>{t(`collections.${key}`)}</option>)}
-            </select></label>
-            <IconActionButton label={t("collections.grid")} aria-pressed={!list} className={!list?"bg-muted":""} onClick={()=>view(false)}><Grid2X2/></IconActionButton>
-            <IconActionButton label={t("collections.list")} aria-pressed={list} className={list?"bg-muted":""} onClick={()=>view(true)}><List/></IconActionButton>
-            {query.trim() && <span role="status" className="text-xs text-muted-foreground">{t("collections.matches",{count:filtered.length})}</span>}
-          </div>
+          <CollectionToolbar query={query} search={setQuery} sort={sort} order={setSort} list={list} changeView={view} matches={filtered.length}/>
           <div data-collection-items className={list ? "divide-y rounded-lg border" : "grid gap-3 @min-[640px]/collections:grid-cols-2 @min-[960px]/collections:grid-cols-3"}>
             {filtered.map(({c,count,latest}) => <CollectionEntry key={c.id} c={c} count={count} dateLabel={Number.isFinite(latest)?date.format(latest):t("collections.noMeetings")} list={list} onRename={()=>setEdit(c)} onDelete={()=>setRemove(c)}/>)}
             {ready && !filtered.length && (
@@ -194,19 +185,134 @@ function CollectionEntry({c,count,dateLabel,list,onRename,onDelete}: {c: Pick<Co
                 <Link href={"/collections/"+c.id} title={c.name} className="after:absolute after:inset-0 focus-visible:outline-ring"><span className={`text-sm font-medium ${list?"block truncate":"line-clamp-2 wrap-anywhere"}`}>{c.name}</span></Link>
                 <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span>{meetingCount(locale,count)}</span><span>{dateLabel}</span></div>
               </div>
-              <DropdownMenu><DropdownMenuTrigger asChild><Button id={"collection-more-" + c.id} size="icon-sm" variant="ghost" className="relative size-7 shrink-0" aria-label={t("detail.moreActionsFor",{title:c.name})}><Ellipsis/></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
+              <DropdownMenu><DropdownMenuTrigger asChild><IconActionButton id={"collection-more-" + c.id} className="relative size-7 shrink-0" label={t("detail.moreActionsFor",{title:c.name})}><Ellipsis/></IconActionButton></DropdownMenuTrigger><DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={()=>onRename()}><Pencil/>{t("collections.renameCollection")}</DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onSelect={()=>onDelete()}><Trash2/>{t("collections.deleteCollectionLabel")}</DropdownMenuItem>
               </DropdownMenuContent></DropdownMenu>
             </article>;
 }
+type CollectionSort = "latest" | "name" | "count";
+function CollectionToolbar({
+  query,
+  search,
+  sort,
+  order,
+  list,
+  changeView,
+  matches,
+}: {
+  query: string;
+  search: (v: string) => void;
+  sort: CollectionSort;
+  order: (v: CollectionSort) => void;
+  list: boolean;
+  changeView: (v: boolean) => void;
+  matches: number;
+}) {
+  const { t } = useLocale();
+  const sorts = ["latest", "name", "count"] as const;
+  return (
+    <div className="@container/filters mb-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 @xl/filters:grid-cols-[minmax(8rem,1fr)_auto_auto_auto]">
+        <div className="col-span-full min-w-0 @xl/filters:col-span-1 @xl/filters:max-w-64">
+          <ToolbarSearch
+            query={query}
+            change={search}
+            label={t("collections.searchCollections")}
+            placeholder={t("collections.searchCollectionsPlaceholder")}
+          />
+        </div>
+        <div className="min-w-0">
+          <ToolbarChoice
+            sort
+            name={t("collections.sort")}
+            icon={ArrowDownWideNarrow}
+            choices={sorts.map((id) => ({ id, name: t(`collections.${id}`) }))}
+            value={sort}
+            change={(v) => {
+              const next = sorts.find((k) => k === v);
+              if (next) order(next);
+            }}
+          />
+        </div>
+        <IconActionButton
+          label={t("collections.grid")}
+          aria-pressed={!list}
+          className={!list ? "bg-muted" : ""}
+          onClick={() => changeView(false)}
+        >
+          <Grid2X2 />
+        </IconActionButton>
+        <IconActionButton
+          label={t("collections.list")}
+          aria-pressed={list}
+          className={list ? "bg-muted" : ""}
+          onClick={() => changeView(true)}
+        >
+          <List />
+        </IconActionButton>
+        {query.trim() && (
+          <div className="col-span-full flex items-center gap-2">
+            <span role="status" className="text-xs text-muted-foreground">
+              {t("collections.matches", { count: matches })}
+            </span>
+            <Button variant="ghost" size="compact" onClick={() => search("")}>
+              {t("list.clearSearch")}
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 export function CollectionsExample() {
-  const {t}=useLocale();
-  const [name,setName]=useState("Product · 设计");
-  const [editing,setEditing]=useState(false);
-  const [removing,setRemoving]=useState(false);
-  return <div>{name ? <CollectionEntry c={{id:"product",name}} count={0} dateLabel={t("collections.noMeetings")} list={false} onRename={()=>setEditing(true)} onDelete={()=>setRemoving(true)}/> : <p>{t("collections.createYourFirstCollection")}</p>}
-    {editing && <EditDialog title={t("collections.renameCollection")} label={t("collections.collectionName")} description={t("collections.organizeRelatedMeetingsTogether")} action={t("chat.save")} initial={name} onSave={setName} close={()=>setEditing(false)}/>}
-    {removing && <ConfirmDialog title={t("collections.deleteCollection")} description={t("collections.theMeetingsInThisCollectionWillRemain")} action={t("collections.deleteCollectionLabel")} onConfirm={()=>setName("")} close={()=>setRemoving(false)}/>}
-  </div>;
+  const { t } = useLocale();
+  const [name, setName] = useState("Product · 设计");
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [query, search] = useState("");
+  const [sort, order] = useState<CollectionSort>("latest");
+  const [list, changeView] = useState(false);
+  const match =
+    !!name && name.toLowerCase().includes(query.trim().toLowerCase());
+  return (
+    <div>
+      <CollectionToolbar
+        {...{ query, search, sort, order, list, changeView }}
+        matches={Number(match)}
+      />
+      {match ? (
+        <CollectionEntry
+          c={{ id: "product", name }}
+          count={0}
+          dateLabel={t("collections.noMeetings")}
+          list={list}
+          onRename={() => setEditing(true)}
+          onDelete={() => setRemoving(true)}
+        />
+      ) : (
+        <p>{t("collections.createYourFirstCollection")}</p>
+      )}
+      {editing && (
+        <EditDialog
+          title={t("collections.renameCollection")}
+          label={t("collections.collectionName")}
+          description={t("collections.organizeRelatedMeetingsTogether")}
+          action={t("chat.save")}
+          initial={name}
+          onSave={setName}
+          close={() => setEditing(false)}
+        />
+      )}
+      {removing && (
+        <ConfirmDialog
+          title={t("collections.deleteCollection")}
+          description={t("collections.theMeetingsInThisCollectionWillRemain")}
+          action={t("collections.deleteCollectionLabel")}
+          onConfirm={() => setName("")}
+          close={() => setRemoving(false)}
+        />
+      )}
+    </div>
+  );
 }

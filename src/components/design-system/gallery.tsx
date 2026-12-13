@@ -26,6 +26,7 @@ import { GlobalComposerExample, MeetingAssistantExample } from "./meeting-assist
 import { ShareDialogExample, SharedMeetingExample } from "./share-dialog-example";
 import { ExportDialogExample } from "./export-dialog-example";
 import {
+  GlobalActionsExample,
   ActionItemsExample,
   AudioPlayerExample,
   AvatarExamples,
@@ -79,6 +80,7 @@ const categories = [
       { id: "avatars", title: "gallery.avatars", Example: AvatarExamples },
       { id: "consultant-avatars", title: "gallery.consultantAvatars", Example: ConsultantAvatarExample },
       { id: "badges", title: "gallery.badges", Example: BadgeExamples },
+      { id:"global-action-items",title:"meeting.actionItems",Example:GlobalActionsExample },
       { id: "action-items", title: "detail.meetingActionItems", Example: ActionItemsExample },
       { id: "source-citations", title: "gallery.sourceCitations", Example: SourceCitationExample },
       { id: "tabs", title: "gallery.tabs", Example: TabExample },

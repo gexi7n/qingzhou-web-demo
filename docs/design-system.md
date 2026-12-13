@@ -347,3 +347,9 @@ On mobile, the global chat history sheet and the meeting scope selector keep the
 Collections organizes meetings and limits AI chat scope. Favorites remains a shortcut. Meeting associations keep their existing add, manage, remove and undo flows. Former People and Entities management links explain their deferred status in both UI languages. Meeting participants, speaker identities, evidence and clarification remain available in Meeting Detail.
 
 The global Action Items page reads saved meeting actions. Open and completed lists share the same completion update as the source meeting, keyed by meeting and item ID. Undated rows sort last in either direction. Global Insights and Shared with me are deferred navigation entries. Meeting insights and public shared-meeting reception retain their existing routes.
+
+## Component Reuse First
+
+Inspect approved design documentation, the Component Gallery and existing shared primitives and business components before every new or modified page. Reuse or minimally extend a component with the same semantics. Component Reuse Verification is part of completion: identify actual imports and exercise existing callers alongside the new context.
+
+Reuse approved responsive interactions. Below 36rem of toolbar content width, put search on its own row and use a staged filter Sheet and a sort control. Keep Apply, Reset, cancellation and focus return consistent. Simple search/sort/view controls can use two explicit rows. Avoid parallel page-specific rows, completion controls, filters, avatars or dialogs.

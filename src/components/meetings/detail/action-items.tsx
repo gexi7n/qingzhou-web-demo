@@ -1,6 +1,6 @@
 "use client";
 import { useLocale } from "@/providers/locale";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { Progress } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -90,8 +90,6 @@ export function ActionItems({
   const openItems = items.filter((item) => !item.completed);
   const completed = items.filter((item) => item.completed);
   const counts = { all: items.length, open: openItems.length, completed: completed.length };
-  const percent = counts.all ? Math.round(counts.completed / counts.all * 100) : 0;
-  const statusLabel = t("detail.completedCount", { done: counts.completed, total: counts.all });
   // Deep links from Insights still need a mounted target inside the collapsed group.
   const expanded = disclosure && disclosure.target === targetItemId
     ? disclosure.open
@@ -194,68 +192,15 @@ export function ActionItems({
 
   return (
     <section ref={section} aria-label={t("detail.meetingActionItems")} className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="w-[180px] max-w-full space-y-1.5 text-xs text-muted-foreground">
-          <div className="flex justify-between gap-2">
-            <span>{statusLabel}</span>
-            <span className="tabular-nums">{percent}%</span>
-          </div>
-          <Progress.Root
-            value={percent}
-            aria-label={t("detail.actionItemCompletion")}
-            getValueLabel={() => statusLabel}
-            className="h-1 overflow-hidden rounded-full bg-border"
-          >
-            <Progress.Indicator className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
-          </Progress.Root>
-        </div>
-        <div role="group" aria-label={t("detail.filterActionItems")} className="flex flex-wrap gap-1">
-          {filters.map(({ value, label }) => (
-            <Button
-              key={value}
-              type="button"
-              variant={filter === value ? "secondary" : "ghost"}
-              size="compact"
-              aria-pressed={filter === value}
-              onClick={() => { if (value !== filter) guard(() => setFilter(value)); }}
-              className={cn(
-                "gap-1.5",
-                filter === value ? "bg-muted text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {t(label)} <span className="tabular-nums text-muted-foreground">{counts[value]}</span>
-            </Button>
-          ))}
-        </div>
+      <ActionStatusHeader filter={filter} counts={counts} onFilter={v=>guard(()=>setFilter(v))}>
         <Button type="button" data-add-task size="compact" className="ml-auto" onClick={() => openEditor()} disabled={!!editor}>
           <Plus /> {t("detail.addActionItem")}
         </Button>
-      </div>
+      </ActionStatusHeader>
       {editor?.id === null && editorView}
-      {visibleItems.length ? (
-        <div className="space-y-2">{visibleItems.map(renderItem)}</div>
-      ) : (
-        <Empty className="py-5 md:py-6">
-          <EmptyHeader><EmptyDescription>{emptyMessage}</EmptyDescription></EmptyHeader>
-        </Empty>
-      )}
-      {filter === "all" && completed.length > 0 && (
-        <div className="space-y-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="compact"
-            data-completed-group
-            aria-expanded={expanded}
-            onClick={() => guard(() => setDisclosure({ target: targetItemId, open: !expanded }))}
-            className="px-2 text-muted-foreground has-[>svg]:px-2"
-          >
-            <ChevronDown aria-hidden className={cn("size-4", !expanded && "-rotate-90")} />
-            {t("status.completed")} <span className="tabular-nums">{counts.completed}</span>
-          </Button>
-          {expanded && <div className="space-y-2">{completed.map(renderItem)}</div>}
-        </div>
-      )}
+      <ActionGroups visibleCount={visibleItems.length} emptyMessage={emptyMessage} showCompleted={filter==="all"} completedCount={completed.length} expanded={!!expanded} toggle={()=>guard(()=>setDisclosure({target:targetItemId,open:!expanded}))} completedRows={expanded && completed.map(renderItem)}>
+        {visibleItems.map(renderItem)}
+      </ActionGroups>
       {toDelete && (
         <AlertDialog open onOpenChange={(open) => !open && setDeleteId(null)}>
           <AlertDialogContent onCloseAutoFocus={(event) => {
@@ -289,5 +234,133 @@ export function ActionItems({
         </AlertDialog>
       )}
     </section>
+  );
+}
+
+export function ActionStatusHeader({
+  filter,
+  counts,
+  onFilter,
+  children,
+}: {
+  filter: ActionItemsView["filter"];
+  counts: { all: number; open: number; completed: number };
+  onFilter: (v: ActionItemsView["filter"]) => void;
+  children?: ReactNode;
+}) {
+  const { t } = useLocale();
+  const percent = counts.all
+    ? Math.round((counts.completed / counts.all) * 100)
+    : 0;
+  const statusLabel = t("detail.completedCount", {
+    done: counts.completed,
+    total: counts.all,
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="w-[180px] max-w-full space-y-1.5 text-xs text-muted-foreground">
+        <div className="flex justify-between gap-2">
+          <span>{statusLabel}</span>
+          <span className="tabular-nums">{percent}%</span>
+        </div>
+        <Progress.Root
+          value={percent}
+          aria-label={t("detail.actionItemCompletion")}
+          getValueLabel={() => statusLabel}
+          className="h-1 overflow-hidden rounded-full bg-border"
+        >
+          <Progress.Indicator
+            className="h-full rounded-full bg-primary"
+            style={{ width: `${percent}%` }}
+          />
+        </Progress.Root>
+      </div>
+      <div
+        role="group"
+        aria-label={t("detail.filterActionItems")}
+        className="flex flex-wrap gap-1"
+      >
+        {filters.map(({ value, label }) => (
+          <Button
+            key={value}
+            type="button"
+            variant={filter === value ? "secondary" : "ghost"}
+            size="compact"
+            aria-pressed={filter === value}
+            onClick={() => {
+              if (value !== filter) onFilter(value);
+            }}
+            className={cn(
+              "gap-1.5",
+              filter === value
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            {t(label)}{" "}
+            <span className="tabular-nums text-muted-foreground">
+              {counts[value]}
+            </span>
+          </Button>
+        ))}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function ActionGroups({
+  visibleCount,
+  emptyMessage,
+  showCompleted,
+  completedCount,
+  expanded,
+  toggle,
+  children,
+  completedRows,
+}: {
+  visibleCount: number;
+  emptyMessage: string;
+  showCompleted: boolean;
+  completedCount: number;
+  expanded: boolean;
+  toggle: () => void;
+  children: ReactNode;
+  completedRows: ReactNode;
+}) {
+  const { t } = useLocale();
+  return (
+    <>
+      {visibleCount ? (
+        <div className="space-y-2">{children}</div>
+      ) : (
+        <Empty className="py-5 md:py-6">
+          <EmptyHeader>
+            <EmptyDescription>{emptyMessage}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+      {showCompleted && completedCount > 0 && (
+        <div className="space-y-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
+            data-completed-group
+            aria-expanded={expanded}
+            onClick={toggle}
+            className="px-2 text-muted-foreground has-[>svg]:px-2"
+          >
+            <ChevronDown
+              aria-hidden
+              className={cn("size-4", !expanded && "-rotate-90")}
+            />
+            {t("status.completed")}{" "}
+            <span className="tabular-nums">{completedCount}</span>
+          </Button>
+          {expanded && <div className="space-y-2">{completedRows}</div>}
+        </div>
+      )}
+    </>
   );
 }

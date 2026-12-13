@@ -62,7 +62,15 @@ import {
 import { SourceCitation } from "@/components/meetings/detail/source-citation";
 import { TranscriptSegmentRow } from "@/components/meetings/detail/transcript-segment";
 import { formatPlayback } from "@/lib/meeting-detail";
+import { GlobalActionItems } from "@/components/meetings/global-action-items";
+import { createDemo } from "@/lib/workspace-model";
+import { setActionCompleted } from "@/lib/action-completion";
 import { people } from "@/data/demo";
+
+export function GlobalActionsExample() {
+  const [data,setData]=useState(()=>createDemo(new Date("2026-12-10T12:00:00Z")));
+  return <GlobalActionItems data={data} toggle={(meeting,id,done)=>setData(previous=>setActionCompleted(previous,meeting,id,done))}/>;
+}
 
 export function ActionItemsExample() {
   const today = useLocalActionDate();

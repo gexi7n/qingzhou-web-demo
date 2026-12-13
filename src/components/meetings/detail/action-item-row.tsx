@@ -54,7 +54,7 @@ function DueDate({
           )}
         >
           <CalendarDays aria-hidden className="size-3 shrink-0" />
-          <span aria-hidden="true">{isToday ? t("date.today") : overdue ? `${label} · Overdue` : label}</span>
+          <span aria-hidden="true">{isToday ? t("date.today") : overdue ? `${label} · ${t("detail.overdueLabel")}` : label}</span>
           <span className="sr-only">{isToday ? (t("detail.dueToday") + " ") : overdue ? (t("detail.overdueDue") + " ") : (t("detail.due") + " ")}{full}</span>
         </time>
       </TooltipTrigger>
@@ -68,6 +68,8 @@ export function ActionItemRow({
   assignee,
   today,
   citations,
+  sourceMeeting,
+  rowId,
   onToggle,
   onEdit,
   onDelete,
@@ -76,6 +78,8 @@ export function ActionItemRow({
   assignee?: { name: string; tone?: number; avatar?: string | null };
   today: string;
   citations?: ReactNode;
+  sourceMeeting?: ReactNode;
+  rowId?: string;
   onToggle?: (completed: boolean) => void;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -84,7 +88,7 @@ export function ActionItemRow({
   const menuActionSelected = useRef(false);
   return (
     <article
-      id={"action-" + item.id}
+      id={rowId ?? "action-" + item.id}
       tabIndex={-1}
       className="flex items-start gap-3 rounded-lg px-2 py-3 hover:bg-muted"
     >
@@ -129,6 +133,7 @@ export function ActionItemRow({
             <DueDate value={item.dueDate} today={today} completed={item.completed} />
           </span>
           {citations}
+          {sourceMeeting}
         </div>
       </div>
       {onEdit && onDelete && <DropdownMenu>

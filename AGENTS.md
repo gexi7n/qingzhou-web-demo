@@ -130,3 +130,9 @@ Do not automatically commit, push, deploy, publish, create pull requests or trig
 Keep changes in the local workspace.
 
 Wait for explicit user approval before performing any Git publication or deployment operation.
+
+## Component Reuse First
+
+Inspect approved design documentation, the Component Gallery and existing shared primitives and business components before every new or modified page. Reuse or minimally extend a component with the same semantics. Component Reuse Verification is part of completion: identify actual imports and exercise existing callers alongside the new context.
+
+Reuse approved responsive interactions. Below 36rem of toolbar content width, put search on its own row and use a staged filter Sheet and a sort control. Keep Apply, Reset, cancellation and focus return consistent. Simple search/sort/view controls can use two explicit rows. Avoid parallel page-specific rows, completion controls, filters, avatars or dialogs.

@@ -35,7 +35,7 @@ export const defaultFilters = {
 };
 export type Filters = typeof defaultFilters;
 
-function Choice({
+export function ToolbarChoice({
   name,
   icon: Icon,
   value,
@@ -111,18 +111,7 @@ export function MeetingsToolbar({
   return (
     <div className="@container/filters">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 @max-xl/filters:basis-full @xl/filters:min-w-40">
-          <Search className="pointer-events-none absolute top-2.5 left-3 size-3.5 text-muted-foreground" />
-          <Input
-            aria-label={t("list.search")}
-            placeholder={t("search.placeholder")}
-            className="h-8 pl-8 @max-xl/filters:pr-8 text-[13px] shadow-none md:text-[13px]"
-            value={value.query}
-            onChange={(e) => set("query", e.target.value)}
-          />
-          {value.query && <button type="button" aria-label={t("list.clearSearch")} onClick={() => set("query", "")}
-            className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted-foreground @xl/filters:hidden"><X className="size-4" /></button>}
-        </div>
+        <ToolbarSearch label={t("list.search")} placeholder={t("search.placeholder")} query={value.query} change={query=>set("query",query)}/>
         <MobileMeetingFilters value={value} collections={collections} participants={participants} statuses={statusChoices} scoped={scoped} apply={apply} />
         <div className="hidden @xl/filters:contents">
           {!scoped && (
@@ -149,7 +138,7 @@ export function MeetingsToolbar({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <Choice
+          <ToolbarChoice
             all={t("filter.allPeople")}
             name={t("filter.people")}
             icon={UsersRound}
@@ -157,7 +146,7 @@ export function MeetingsToolbar({
             choices={participants}
             change={(v) => set("person", v)}
           />
-          <Choice
+          <ToolbarChoice
             all={t("filter.allStatuses")}
             name={t("filter.status")}
             icon={CircleDot}
@@ -167,7 +156,7 @@ export function MeetingsToolbar({
           />
         </div>
         <div className="ml-auto">
-          <Choice
+          <ToolbarChoice
             name={t("filter.sort")}
             sort
             icon={
@@ -194,6 +183,42 @@ export function MeetingsToolbar({
         )}
         <ActiveMeetingFilters value={value} collections={scoped ? [] : collections} participants={participants} apply={apply} />
       </div>
+    </div>
+  );
+}
+
+export function ToolbarSearch({
+  label,
+  placeholder,
+  query,
+  change,
+}: {
+  label: string;
+  placeholder: string;
+  query: string;
+  change: (query: string) => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <div className="relative min-w-0 flex-1 @max-xl/filters:basis-full @xl/filters:min-w-40">
+      <Search className="pointer-events-none absolute top-2.5 left-3 size-3.5 text-muted-foreground" />
+      <Input
+        aria-label={label}
+        placeholder={placeholder}
+        className="h-8 pl-8 @max-xl/filters:pr-8 text-[13px] shadow-none md:text-[13px]"
+        value={query}
+        onChange={(e) => change(e.target.value)}
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label={t("list.clearSearch")}
+          onClick={() => change("")}
+          className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted-foreground @xl/filters:hidden"
+        >
+          <X className="size-4" />
+        </button>
+      )}
     </div>
   );
 }
