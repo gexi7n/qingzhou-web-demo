@@ -11,6 +11,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "qingzhou-model-"));
 for (const name of [
   "lib/workspace-model",
   "lib/person-profile",
+  "lib/action-completion",
   "lib/consultant-reports",
   "lib/meeting-health",
   "lib/meeting-detail",
@@ -491,4 +492,15 @@ test("people use stable participant IDs and count only their own collection meet
   assert.equal(updated.organization, undefined);
   assert.deepEqual({...result, people: data.people}, data);
   assert.throws(() => patchPerson(data, "missing", {role:"Design"}, now.toISOString()));
+});
+
+test("completion belongs to the source meeting even with duplicate action IDs", () => {
+  const { setActionCompleted } = loadCompiled(path.join(root, "lib/action-completion"));
+  const data = createDemo(now);
+  const meetings = data.meetings.slice(0,2).map(m => ({...m,detail:{...defaultMeetingDetail(m),actions:[{id:"same",meetingId:m.id,completed:false,dueDate:""}]}}));
+  const result = setActionCompleted({...data,meetings}, meetings[1].id, "same", true);
+  assert.equal(result.meetings[0], meetings[0]);
+  assert.equal(result.meetings[1].detail.actions[0].completed, true);
+  assert.equal(result.conversations, data.conversations);
+  assert.deepEqual(setActionCompleted(result, meetings[1].id, "same", false).meetings, meetings);
 });

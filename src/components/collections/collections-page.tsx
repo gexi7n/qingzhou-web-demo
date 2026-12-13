@@ -6,7 +6,7 @@ import { resolveScope } from "@/lib/chat-scope";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { FolderClosed, Grid2X2, List, Ellipsis, Users, Shapes, Plus, Pencil, Trash2 } from "lucide-react";
+import { FolderClosed, Grid2X2, List, Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-layout";
 import { FavoriteIcon } from "@/components/shared/favorite-button";
 import { IconActionButton } from "@/components/shared/icon-action-button";
@@ -67,43 +67,7 @@ export function CollectionsPage() {
         }
       />
       <div className="@container/collections space-y-6">
-        <section>
-          <h2 className="mb-3 text-sm font-medium">{t("collections.smartLists")}</h2>
-          <div className="grid gap-3 @min-[640px]/collections:grid-cols-3">
-            {[
-              {
-                id: "favorites",
-                name: t("nav.favorites"),
-                icon: FavoriteIcon,
-                count: data.meetings.filter((m) => m.isFavorite).length,
-              },
-              {
-                id: "people",
-                name: t("nav.people"),
-                icon: Users,
-                count: data.people.length,
-              },
-              {
-                id: "entities",
-                name: t("nav.entities"),
-                icon: Shapes,
-                count: data.entities.length,
-              },
-            ].map(({ id, name, icon: Icon, count }) => (
-              <Link
-                key={id}
-                href={"/collections/" + id}
-                className="flex items-center gap-3 rounded-lg border p-4 hover:bg-accent"
-              >
-                <span className="grid size-10 shrink-0 place-items-center rounded-md bg-muted"><Icon className={id === "favorites" ? "size-5 text-favorite-active" : "size-5"} /></span>
-                <span className="text-sm font-medium">{name}</span>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {count}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
+        <Button asChild variant="outline"><Link href="/collections/favorites"><FavoriteIcon/>{t("nav.favorites")} · {data.meetings.filter(m=>m.isFavorite).length}</Link></Button>
         <section>
           <h2 className="mb-3 text-sm font-medium">
             {t("collections.myCollections")} {data.collections.length}

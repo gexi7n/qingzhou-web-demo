@@ -77,6 +77,7 @@ import { StatusBadge } from "./status-badge";
 import { actionItemDraftIsDirty, type ActionItemDraft } from "./detail/action-item-editor";
 import { DiscardChangesDialog } from "@/components/shared/discard-changes-dialog";
 import { useEditorNavigation } from "@/components/shared/use-editor-navigation";
+import { setActionCompleted } from "@/lib/action-completion";
 import { ActionItems } from "./detail/action-items";
 import { ClarificationFlow } from "./detail/clarification";
 import { MeetingDocument } from "./detail/document";
@@ -1109,14 +1110,7 @@ function MeetingWorkspace({ meeting }: { meeting: Meeting }) {
                       initialView={restoredActionView}
                       targetItemId={action}
                       onSource={openCitation}
-                      onChange={(item) =>
-                        changeDetails((previous) => ({
-                          ...previous,
-                          actions: previous.actions.map((record) =>
-                            record.id === item.id ? item : record,
-                          ),
-                        }))
-                      }
+                      onChange={item => update(data => setActionCompleted(data, meeting.id, item.id, item.completed), {readLatest:true})}
                     />
                   );
                 if (active === "transcript")

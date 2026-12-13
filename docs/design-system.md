@@ -341,3 +341,9 @@ On mobile, the global chat history sheet and the meeting scope selector keep the
 ## People management
 
 [Workspace 人员资料及关联统计](design-system/collections/people.md)
+
+## v1.2 Showcase candidate
+
+Collections organizes meetings and limits AI chat scope. Favorites remains a shortcut. Meeting associations keep their existing add, manage, remove and undo flows. Former People and Entities management links explain their deferred status in both UI languages. Meeting participants, speaker identities, evidence and clarification remain available in Meeting Detail.
+
+The global Action Items page reads saved meeting actions. Open and completed lists share the same completion update as the source meeting, keyed by meeting and item ID. Undated rows sort last in either direction. Global Insights and Shared with me are deferred navigation entries. Meeting insights and public shared-meeting reception retain their existing routes.

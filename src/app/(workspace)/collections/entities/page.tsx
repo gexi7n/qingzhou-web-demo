@@ -1,4 +1,1 @@
-import { AssociationList } from "@/components/collections/collections-page";
-export default function Page() {
-  return <AssociationList kind="entities" />;
-}
+export { default } from "@/components/collections/retired-directory";

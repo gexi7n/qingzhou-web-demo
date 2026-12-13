@@ -18,7 +18,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ColorTokens, SpacingAndRadius, Typography } from "./foundations";
 import { ClarificationExample } from "./clarification-example";
 import { SummaryProposalExample } from "./summary-proposal-example";
-import { PeopleExample } from "@/components/collections/people";
 import { MembershipExample } from "@/components/collections/membership-dialog";
 import { CollectionDetailExample } from "@/components/collections/collection-detail";
 import { CollectionsExample } from "@/components/collections/collections-page";
@@ -100,7 +99,6 @@ const categories = [
     sections: [
       { id: "summary-document-editor", title: "gallery.summaryDocumentEditor", Example: SummaryDocumentExample },
       { id: "meeting-insights", title: "gallery.meetingInsights", Example: InsightsExample },
-      { id: "people-directory", title: "nav.people", Example: PeopleExample },
       { id: "collection-membership", title: "membership.addMeetings", Example: MembershipExample },
       { id: "collection-detail", title: "nav.collections", Example: CollectionDetailExample },
       { id: "collections-overview", title: "nav.collections", Example: CollectionsExample },

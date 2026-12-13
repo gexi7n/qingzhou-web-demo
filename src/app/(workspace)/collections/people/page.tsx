@@ -1,2 +1,1 @@
-import { PeopleDirectory } from "@/components/collections/people";
-export default function Page() { return <PeopleDirectory/>; }
+export { default } from "@/components/collections/retired-directory";
