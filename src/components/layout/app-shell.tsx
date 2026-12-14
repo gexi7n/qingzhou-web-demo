@@ -2,9 +2,10 @@
 import { useLocale } from "@/providers/locale";
 import { meetingCount } from "@/lib/i18n/messages";
 import { canUseGlobalShortcut, isModShortcut } from "@/lib/keyboard-shortcuts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { previousMeetingList, resumeMeetingList, subscribeMeetingHistory } from "@/components/meetings/meeting-list-return";
+import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronRight, PanelsTopLeft, Search, SunMoon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -84,6 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useLocale();
   const pathname = usePathname();
   const [, section, id, childId] = pathname.split("/");
+  const query = useSearchParams();
   const meetingWorkspace = section === "meetings" && !!id;
   const { data } = useWorkspace();
   const { theme, setTheme } = useTheme();
@@ -118,6 +120,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     insights: names[id],
   };
   const detail = details[section];
+  const visit = useSyncExternalStore(subscribeMeetingHistory, () => meetingWorkspace ? previousMeetingList(id) : undefined, () => undefined);
+  const from = meetingWorkspace ? query.get("from") : null;
+  const folder = from && data.collections.find(c => c.id === from);
+  const folderPath = from ? "/collections/" + encodeURIComponent(from) : undefined;
+  const verifiedPath = visit && new URL(visit.url).pathname;
+  const scoped = folderPath && (from === "favorites" || (folder && (verifiedPath === folderPath ||
+    data.memberships.some(m => m.collectionId === from && m.meetingId === id))));
+  const parentPath = scoped ? folderPath : "/" + section;
+  const parentName = scoped ? (folder ? folder.name : t("nav.favorites")) : current;
+  const parentHref = verifiedPath === parentPath && visit ? visit.url.slice(location.origin.length) : parentPath;
   const nested =
     id === "people"
       ? data.people.find((p) => p.id === childId)?.name
@@ -144,8 +156,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
             <ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground sm:block" />
             {detail ? (
-              <Link href={"/" + section} className="shrink-0 hover:underline">
-                {current}
+              <Link href={parentHref} title={parentName} aria-label={meetingWorkspace ? t("list.backNamed", { name: parentName }) : undefined}
+                className={scoped ? "min-w-0 max-w-[50%] truncate hover:underline" : "shrink-0 hover:underline"}
+                onNavigate={event => {
+                  if (meetingWorkspace && resumeMeetingList(id, parentPath)) event.preventDefault();
+                }}>
+                {parentName}
               </Link>
             ) : (
               <span>{current}</span>

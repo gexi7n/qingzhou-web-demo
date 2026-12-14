@@ -44,7 +44,8 @@ export function MeetingsPage({
   const router = useRouter();
   const selectedDate = params.get("date");
   const { ready, data, update, notify } = useWorkspace();
-  const [filters, setFilters] = useState(() => returningMeeting()?.filters ?? defaultFilters);
+  const [origin] = useState(returningMeeting);
+  const [filters, setFilters] = useState(origin?.filters ?? defaultFilters);
   const [adding,setAdding]=useState(false);
   const [create, setCreate] = useState<"new" | "import" | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -169,7 +170,7 @@ export function MeetingsPage({
           ))}
         </div>
       ) : visible.length ? (
-        <MeetingList key={JSON.stringify([collectionId, personId, entityId, selectedDate, filters])} meetings={visible} filters={filters} now={now} />
+        <MeetingList key={JSON.stringify([collectionId, personId, entityId, selectedDate, filters])} meetings={visible} back={filters === origin?.filters ? origin : undefined} filters={filters} now={now} />
       ) : (
         <Empty className="border">
           <EmptyHeader>

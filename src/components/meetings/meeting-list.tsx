@@ -14,7 +14,7 @@ import { StatusBadge } from "./status-badge";
 import type { Meeting } from "@/types";
 
 import type { Filters } from "./meetings-toolbar";
-import { finishMeetingReturn, rememberMeetingLink, returningMeeting } from "./meeting-list-return";
+import { rememberMeetingLink, type returningMeeting } from "./meeting-list-return";
 
 const batchSize = 20;
 
@@ -76,7 +76,7 @@ const MeetingItem = memo(function MeetingItem({ m, filters }: { m: Meeting; filt
               href={
                 "/meetings/" +
                 encodeURIComponent(m.id) +
-                (collection ? "?from=" + encodeURIComponent(collection) : "")
+                (collection ? "?from=" + collection : "")
               }
               className="rounded-sm break-words after:absolute after:inset-0 focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
             >
@@ -94,7 +94,7 @@ const MeetingItem = memo(function MeetingItem({ m, filters }: { m: Meeting; filt
         <MeetingRowMetadata time={timeLabel(m.start, locale)} minutes={m.minutes} collections={collections}
           avatars={<ParticipantAvatars ids={m.participants} />} />
       </div>
-      <MeetingActions meeting={m} collectionId={collections.find(c=>c.id===collection)?.id} />
+      <MeetingActions meeting={m} collectionId={collections.find(c=>encodeURIComponent(c.id)===collection)?.id} />
     </article>
   );
 });
@@ -103,15 +103,16 @@ export function MeetingList({
   meetings,
   filters,
   now,
+  back,
 }: {
   meetings: Meeting[];
   filters: Filters;
   now: Date;
+  back?: ReturnType<typeof returningMeeting>;
 }) {
   const { locale } = useLocale();
   const list = useRef<HTMLDivElement>(null);
   const boundary = useRef<HTMLDivElement>(null);
-  const [back] = useState(returningMeeting);
   const [limit, setLimit] = useState(() => {
     const index = back ? meetings.findIndex(m => m.id === back.id) : -1;
     return Math.max(batchSize, Math.ceil((index + 1) / batchSize) * batchSize);
@@ -123,7 +124,6 @@ export function MeetingList({
       if (!link) return;
       link.closest("main")?.scrollBy(0, link.getBoundingClientRect().top - back.top);
       link.focus({ preventScroll: true });
-      finishMeetingReturn(back.token);
     });
     return () => cancelAnimationFrame(frame);
   }, [back]);

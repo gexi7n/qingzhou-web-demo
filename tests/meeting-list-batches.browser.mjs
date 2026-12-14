@@ -49,6 +49,13 @@ try {
   await page.getByRole("menuitemradio", { name: "Oldest first" }).click();
   await page.waitForFunction(() => document.querySelector("main article h3 a")?.dataset.meetingId === "batch-row-0");
   assert.equal(await rows.nth(1).getAttribute("data-meeting-id"), "batch-row-1");
+  await search.fill("Batch sample");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters", exact: true });
+  await sheet.locator("summary").filter({ hasText: "Status" }).click();
+  const status = await page.evaluate(() => JSON.parse(localStorage.getItem("qingzhou.workspace.v1")).meetings.find(m => m.id === "batch-row-46").status);
+  await sheet.getByRole("radio", { name: status, exact: true }).check();
+  await sheet.getByRole("button", { name: "Apply filters" }).click();
   const target = "batch-row-46";
   await rows.first().focus();
   for (let i = 0; i < 400; i++) {
@@ -59,9 +66,13 @@ try {
   const before = await page.locator(":focus").boundingBox();
   await page.keyboard.press("Enter");
   await page.waitForURL(base + "/meetings/" + target + "?from=batch-test");
-  await page.goBack();
+  await page.getByRole("tab", { name: "Transcript", exact: true }).click();
+  await page.getByRole("link", {name: "Back to Batch test", exact: true}).click();
   await page.waitForFunction(id => document.activeElement?.dataset.meetingId === id, target);
   assert(Math.abs((await page.locator(":focus").boundingBox()).y - before.y) < 3);
+  assert.equal(await search.inputValue(), "Batch sample");
+  await page.getByRole("button", { name: "Filters 1", exact: true }).waitFor();
+  await page.getByRole("button", { name: /Sort.*Oldest first/ }).waitFor();
   await page.reload();
   await rows.first().waitFor();
   assert.equal(await rows.count(), initial);
