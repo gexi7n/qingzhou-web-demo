@@ -15,6 +15,13 @@ try {
   const sheet = page.getByRole("dialog", { name: "Filters", exact: true });
   const group = name => sheet.locator("summary").filter({ hasText: name });
   const rowLinks = page.locator("article h3 a");
+  async function reachAllRows(expectedCount) {
+    while (await rowLinks.count() < expectedCount) {
+      const previous = await rowLinks.count();
+      await rowLinks.last().scrollIntoViewIfNeeded();
+      await page.waitForFunction(count => document.querySelectorAll("article h3 a").length > count, previous);
+    }
+  }
   const snapshot = () => page.evaluate(() => JSON.parse(localStorage.getItem("qingzhou.workspace.v1")));
   const capture = async name => {
     const directory = process.env.QINGZHOU_QA_SCREENSHOTS;
@@ -62,7 +69,9 @@ try {
     await sheet.getByRole("checkbox", { name: folders[0].name, exact: true }).check();
     await button("Close", sheet).tap();
     await sheet.waitFor({ state: "hidden" });
+    await reachAllRows(baseline.meetings.length);
     assert.equal(await rowLinks.count(), baseline.meetings.length);
+    await page.locator("main").evaluate(main => { main.scrollTop = 0; });
     await trigger.tap();
     assert.equal(await sheet.getByRole("checkbox", { name: folders[0].name, exact: true }).isChecked(), false);
     for (const folder of folders) await sheet.getByRole("checkbox", { name: folder.name, exact: true }).check();
@@ -75,6 +84,7 @@ try {
     await button("Apply filters", sheet).tap();
     await sheet.waitFor({ state: "hidden" });
     await button("Filters 3").waitFor();
+    await reachAllRows(expected.length);
     assert.deepEqual((await rowLinks.evaluateAll(links => links.map(link => link.pathname.split("/").pop()))).sort(), expected);
     const chips = page.getByRole("group", { name: "Active filters" });
     await assertNoOverflow();
@@ -98,6 +108,7 @@ try {
     await search.fill("Mobile design review");
     assert.equal(await rowLinks.count(), 1);
     await button("Clear search").tap();
+    await reachAllRows(baseline.meetings.length);
     const last = page.locator("article").last();
     await last.scrollIntoViewIfNeeded();
     const row = await last.boundingBox(), ask = await button("Ask AI").boundingBox();

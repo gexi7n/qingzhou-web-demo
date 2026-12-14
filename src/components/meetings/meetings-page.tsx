@@ -17,6 +17,7 @@ import {
   EmptyTitle,
   EmptyDescription,
 } from "@/components/ui/empty";
+import { returningMeeting } from "./meeting-list-return";
 import { MeetingList } from "./meeting-list";
 import { MeetingsToolbar, defaultFilters } from "./meetings-toolbar";
 import { AssistantPanel } from "@/components/assistant/assistant-panel";
@@ -43,7 +44,7 @@ export function MeetingsPage({
   const router = useRouter();
   const selectedDate = params.get("date");
   const { ready, data, update, notify } = useWorkspace();
-  const [filters, setFilters] = useState(defaultFilters);
+  const [filters, setFilters] = useState(() => returningMeeting()?.filters ?? defaultFilters);
   const [adding,setAdding]=useState(false);
   const [create, setCreate] = useState<"new" | "import" | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -168,7 +169,7 @@ export function MeetingsPage({
           ))}
         </div>
       ) : visible.length ? (
-        <MeetingList meetings={visible} now={now} />
+        <MeetingList key={JSON.stringify([collectionId, personId, entityId, selectedDate, filters])} meetings={visible} filters={filters} now={now} />
       ) : (
         <Empty className="border">
           <EmptyHeader>

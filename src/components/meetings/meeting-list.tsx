@@ -1,6 +1,6 @@
 "use client";
 import { useLocale } from "@/providers/locale";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { meetingCount } from "@/lib/i18n/messages";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -12,6 +12,11 @@ import { MeetingActions } from "./meeting-actions";
 import { ParticipantAvatars } from "./participant-avatars";
 import { StatusBadge } from "./status-badge";
 import type { Meeting } from "@/types";
+
+import type { Filters } from "./meetings-toolbar";
+import { finishMeetingReturn, rememberMeetingLink, returningMeeting } from "./meeting-list-return";
+
+const batchSize = 20;
 
 export function MeetingRowMetadata({ time, minutes, collections, avatars }: {
   time: string; minutes: number; collections: { name: string }[]; avatars: ReactNode;
@@ -45,7 +50,8 @@ export function MeetingRowMetadata({ time, minutes, collections, avatars }: {
   );
 }
 
-function MeetingItem({ m }: { m: Meeting }) {
+const MeetingItem = memo(function MeetingItem({ m, filters }: { m: Meeting; filters: Filters }) {
+  const link = useRef<HTMLAnchorElement>(null);
   const { locale } = useLocale();
   const path = usePathname();
   const collection =
@@ -64,6 +70,9 @@ function MeetingItem({ m }: { m: Meeting }) {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="min-w-0 text-sm leading-5 font-medium">
             <Link
+              ref={link}
+              data-meeting-id={m.id}
+              onNavigate={() => { if (link.current) rememberMeetingLink(m.id, link.current, filters); }}
               href={
                 "/meetings/" +
                 encodeURIComponent(m.id) +
@@ -88,24 +97,62 @@ function MeetingItem({ m }: { m: Meeting }) {
       <MeetingActions meeting={m} collectionId={collections.find(c=>c.id===collection)?.id} />
     </article>
   );
-}
+});
+
 export function MeetingList({
   meetings,
+  filters,
   now,
 }: {
   meetings: Meeting[];
+  filters: Filters;
   now: Date;
 }) {
   const { locale } = useLocale();
+  const list = useRef<HTMLDivElement>(null);
+  const boundary = useRef<HTMLDivElement>(null);
+  const [back] = useState(returningMeeting);
+  const [limit, setLimit] = useState(() => {
+    const index = back ? meetings.findIndex(m => m.id === back.id) : -1;
+    return Math.max(batchSize, Math.ceil((index + 1) / batchSize) * batchSize);
+  });
+  useEffect(() => {
+    if (!back) return;
+    const frame = requestAnimationFrame(() => {
+      const link = list.current?.querySelector<HTMLAnchorElement>(`[data-meeting-id="${CSS.escape(back.id)}"]`);
+      if (!link) return;
+      link.closest("main")?.scrollBy(0, link.getBoundingClientRect().top - back.top);
+      link.focus({ preventScroll: true });
+      finishMeetingReturn(back.token);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [back]);
+
+  const hasMore = limit < meetings.length;
+  useEffect(() => {
+    if (!hasMore || !boundary.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit(limit + batchSize);
+    }, { rootMargin: "320px 0px" });
+    observer.observe(boundary.current);
+    return () => observer.disconnect();
+  }, [hasMore, limit]);
+
   const groups = new Map<string, Meeting[]>();
   for (const meeting of meetings) {
     const day = dateKey(new Date(meeting.start));
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day)!.push(meeting);
   }
+  let remaining = limit;
   return (
-    <div className="space-y-6">
+    <div ref={list} className="space-y-6" onFocusCapture={event => {
+      if (hasMore && event.target.closest("article") === list.current?.querySelector("section:last-of-type article:last-child")) setLimit(limit + batchSize);
+    }}>
       {[...groups].map(([day, items]) => {
+        if (remaining <= 0) return null;
+        const mounted = items.slice(0, remaining);
+        remaining -= mounted.length;
         const heading = dateHeading(items[0].start, now, locale);
         return (
           <section key={day} aria-label={heading.label + ", " + heading.date}>
@@ -121,16 +168,17 @@ export function MeetingList({
               </span>
             </div>
             <div className="overflow-hidden rounded-xl border bg-card">
-              {items.map((m, i) => (
+              {mounted.map((m, i) => (
                 <Fragment key={m.id}>
                   {i > 0 && <Separator />}
-                  <MeetingItem m={m} />
+                  <MeetingItem m={m} filters={filters} />
                 </Fragment>
               ))}
             </div>
           </section>
         );
       })}
+      {hasMore && <div ref={boundary} aria-hidden="true" className="h-px !mt-0" />}
     </div>
   );
 }
