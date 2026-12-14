@@ -6,7 +6,8 @@ import { resolveScope } from "@/lib/chat-scope";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowDownWideNarrow, FolderClosed, Grid2X2, List, Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
+import { ArrowDownWideNarrow, Grid2X2, List, Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
+import { CollectionCover } from "./collection-cover";
 import { PageHeader } from "@/components/layout/page-layout";
 import { FavoriteIcon } from "@/components/shared/favorite-button";
 import { IconActionButton } from "@/components/shared/icon-action-button";
@@ -180,7 +181,7 @@ export function AssociationList({ kind }: { kind: "people" | "entities" }) {
 function CollectionEntry({c,count,dateLabel,list,onRename,onDelete}: {c: Pick<Collection,"id"|"name">; count:number; dateLabel:string; list:boolean; onRename:()=>void; onDelete:()=>void}) {
   const {t,locale}=useLocale();
   return <article data-collection-id={c.id} className={`relative flex min-w-0 items-center gap-3 p-4 hover:bg-accent ${list?"":"rounded-lg border"}`}>
-              <FolderClosed className="size-6 shrink-0 text-muted-foreground"/>
+              <CollectionCover id={c.id} />
               <div className="min-w-0 flex-1">
                 <Link href={"/collections/"+c.id} title={c.name} className="after:absolute after:inset-0 focus-visible:outline-ring"><span className={`text-sm font-medium ${list?"block truncate":"line-clamp-2 wrap-anywhere"}`}>{c.name}</span></Link>
                 <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span>{meetingCount(locale,count)}</span><span>{dateLabel}</span></div>

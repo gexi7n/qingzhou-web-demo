@@ -353,3 +353,7 @@ The global Action Items page reads saved meeting actions. Open and completed lis
 Inspect approved design documentation, the Component Gallery and existing shared primitives and business components before every new or modified page. Reuse or minimally extend a component with the same semantics. Component Reuse Verification is part of completion: identify actual imports and exercise existing callers alongside the new context.
 
 Reuse approved responsive interactions. Below 36rem of toolbar content width, put search on its own row and use a staged filter Sheet and a sort control. Keep Apply, Reset, cancellation and focus return consistent. Simple search/sort/view controls can use two explicit rows. Avoid parallel page-specific rows, completion controls, filters, avatars or dialogs.
+
+### Task 04.V · Collection covers
+
+CollectionEntry and CollectionDetail share CollectionCover. Desktop entries use 48px squares, mobile entries below md use 56px, and detail headers use 48px. Decorative covers reserve space and use the rounded-lg token. The v1 mapping hashes the stable collection ID into 16 fixed buckets. Rename, locale, sorting and membership do not affect the bucket. The fixed v1 palette uses 16 locally bundled 192×192 WebP photographs (173,132 bytes total). Native lazy loading requests the assigned image from the same origin. Content-hashed filenames support immutable caching. A neutral CSS fluted surface remains visible on failure. Source pages, authors and SHA-256 digests are recorded in src/components/collections/covers/sources.json.
